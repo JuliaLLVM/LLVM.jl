@@ -66,6 +66,43 @@ end
 
 @test context(; throw_error=false) === nothing
 
+# contexts can be created where tasks cannot switch, e.g., in generated functions or while
+# holding a runtime lock, also when another thread is creating or disposing of one at the
+# same time. the generator creates a context while another thread holds the registry of
+# contexts, and another task is ready to run on the generator's thread, which a task switch
+# would switch to (that throws on Julia 1.10 and 1.11).
+let (; out, err, success) =
+    execute_code("""
+        const held = Threads.Atomic{Bool}(false)
+        const entering = Threads.Atomic{Bool}(false)
+        const contended = Threads.Atomic{Bool}(false)
+        spin_until(f, timeout) = (t0 = time(); while !f() && time() - t0 < timeout
+                                                   GC.safepoint()
+                                               end)
+        @generated function context_in_generator()
+            contended[] = islocked(LLVM.DIAGNOSTIC_STATES_LOCK)
+            entering[] = true
+            dispose(LLVM.Context())
+            return :(nothing)
+        end
+        holder = Threads.@spawn Base.@lock LLVM.DIAGNOSTIC_STATES_LOCK begin
+            held[] = true
+            # hold the lock until the generator is about to take it, and a bit longer
+            spin_until(() -> entering[], 60)
+            spin_until(() -> false, 0.5)
+        end
+        spin_until(() -> held[], 60)
+        other = Task(() -> nothing)
+        other.sticky = true
+        schedule(other)
+        context_in_generator()
+        wait(holder)
+        contended[] || error("the generator did not contend for the lock")""";
+        env=("JULIA_NUM_THREADS" => "2",))
+    @test success
+    success || println(err)
+end
+
 # constructors that use the active context resolve their C calls statically
 @dispose ctx=Context() begin
     @test @inferred(context()) == ctx

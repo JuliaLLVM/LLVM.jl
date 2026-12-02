@@ -265,9 +265,13 @@ mutable struct DiagnosticState
 end
 
 # contexts are created and disposed concurrently, e.g., by generated functions that build
-# IR while inference runs on multiple threads, so the registry needs to be locked.
+# IR while inference runs on multiple threads, so the registry needs to be locked. the lock
+# must not switch tasks when it is contended: that is not allowed in generated functions,
+# and on Julia 1.10 and 1.11 GPUCompiler uses contexts while holding Julia's codegen lock,
+# a runtime lock whose task must not switch (if it resumes on another thread, the runtime's
+# per-thread lists of held locks get corrupted).
 const DIAGNOSTIC_STATES = Dict{API.LLVMContextRef,DiagnosticState}()
-const DIAGNOSTIC_STATES_LOCK = ReentrantLock()
+const DIAGNOSTIC_STATES_LOCK = Threads.SpinLock()
 
 diagnostic_state(ctx::Context) =
     @lock DIAGNOSTIC_STATES_LOCK get(DIAGNOSTIC_STATES, ctx.ref, nothing)

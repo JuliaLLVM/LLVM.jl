@@ -109,8 +109,10 @@ function Base.showerror(io::IO, err::CallbackException)
     showerror(io, err.ex, err.processed_bt, backtrace=true)
 end
 
-# callbacks may run concurrently, e.g., when LLVM compiles on multiple threads
-const CALLBACK_EXCEPTION_LOCK = ReentrantLock()
+# callbacks may run concurrently, e.g., when LLVM compiles on multiple threads. callbacks
+# run while compiling, so like the registry of diagnostic states (see `DIAGNOSTIC_STATES`)
+# this lock must not switch tasks.
+const CALLBACK_EXCEPTION_LOCK = Threads.SpinLock()
 
 # record the first exception thrown by a callback (to be called from a `catch` block)
 function _capture_callback_exception!(state, err)

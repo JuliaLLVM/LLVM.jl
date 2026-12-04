@@ -271,6 +271,11 @@ end
                       nothing, nothing, nothing, nothing, argexprs...)
 end
 
+# the value a `Val` carries. unlike `typeof(val).parameters[1]`, this is a constant even
+# where inference doesn't fold the `svec` access, e.g., with `--check-bounds=no` on Julia 1.11
+# and earlier.
+_val_value(::Val{x}) where {x} = x
+
 """
     @typed_ccall(intrinsic, llvmcall, rettyp, (argtyps...), args...)
 
@@ -302,7 +307,7 @@ macro typed_ccall(intrinsic, cc, rettyp, argtyps, args...)
     arg_exprs = map(zip(vars,argtyps.args)) do (var,typ)
         quote
             if $var isa Val
-                Val(Base.unsafe_convert($typ, Base.cconvert($typ, typeof($var).parameters[1])))
+                Val(Base.unsafe_convert($typ, Base.cconvert($typ, $_val_value($var))))
             else
                 Base.unsafe_convert($typ, Base.cconvert($typ, $var))
             end

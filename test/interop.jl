@@ -869,4 +869,17 @@ else
     end
 end
 
+@testset "type-preserving ccall with --check-bounds=no" begin
+    # constant arguments have to stay constant when inference folds less
+    script = julia_script(raw"""
+        using InteractiveUtils
+        f(dst, src, len) = LLVM.Interop.@typed_ccall("llvm.memcpy.p0.p0.i64", llvmcall, Cvoid, (Ptr{Int}, Ptr{Int}, Int, Bool), dst, src, len, Val(true))
+        ir = sprint(io->code_llvm(io, f, Tuple{Vector{Int}, Vector{Int}, Int}))
+        occursin(r"call void @llvm.memcpy.+i1 true\)", ir) || exit(1)
+        occursin("apply_generic", ir) && exit(2)
+        """)
+    project = dirname(Base.active_project())
+    @test success(`$(Base.julia_cmd()) --startup-file=no --check-bounds=no --project=$project -e $script`)
+end
+
 end

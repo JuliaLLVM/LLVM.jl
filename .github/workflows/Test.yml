@@ -88,6 +88,37 @@ jobs:
           fail_ci_if_error: false
           file: lcov.info
 
+  assert_test:
+    # builds of Julia and LLVM with assertions enabled, which catch invalid IR and misuse of
+    # the LLVM API that release builds silently accept
+    name: Julia ${{ matrix.version }} (assert) - Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Julia publishes assert builds of nightlies only, and not for release-1.11 or 1.12
+        version: ['1.13', 'nightly']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # build_ci.jl needs to be able to inspect the git log
+      - uses: julia-actions/install-juliaup@v3
+        with:
+          channel: ${{ matrix.version == 'nightly' && 'nightly' || format('{0}-nightly', matrix.version) }}+assert
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+      - name: Build libLLVMExtra
+        run: julia --project=deps deps/build_ci.jl
+      - name: Run tests
+        timeout-minutes: 30
+        run: |
+          julia -e 'open("LocalPreferences.toml", "a") do io
+                      println(io, "typecheck = \"true\"")
+                      println(io, "memcheck = \"true\"")
+                    end'
+          julia --project -e 'using Pkg; Pkg.test()'
+
   standalone:
     # build standalone LLVM libraries from every version of LLVM_full_jll, check that they
     # work next to Julia's own LLVM, and run the tests with LLVM.jl using them

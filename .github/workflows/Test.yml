@@ -152,6 +152,9 @@ jobs:
       - name: Build libLLVMExtra
         run: julia --project=deps deps/build_ci.jl
       - name: Build the standalone library
+        # bash rather than the default shell, for pipefail: without it, a failing build
+        # passes through tee unnoticed and the next steps test an empty library path
+        shell: bash
         run: |
           julia --project=deps deps/build_standalone.jl ${{ matrix.llvm }} "$RUNNER_TEMP/standalone" | tee build.log
           echo "STANDALONE_LIBRARY=$(tail -n 1 build.log)" >> "$GITHUB_ENV"
@@ -193,6 +196,7 @@ jobs:
         with:
           version: '1.12'
       - name: Build the standalone library
+        shell: bash  # for pipefail, see above
         run: |
           cp -r deps "$RUNNER_TEMP/deps"
           julia "$RUNNER_TEMP/deps/build_standalone.jl" ${{ matrix.llvm }} "$RUNNER_TEMP/standalone" | tee build.log

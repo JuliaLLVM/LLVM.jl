@@ -54,7 +54,9 @@ instructions. The computation can call intrinsics
 (see [`atomic_rmw_value!`](@ref)).
 
 This is based on LLVM's `lowerAtomicRMWInst` and `lowerAtomicCmpXchgInst`, which don't
-preserve the alignment and volatility.
+preserve the alignment and volatility. Like LLVM's, from LLVM 17 on, the computation of an
+`atomicrmw` in a `strictfp` function is built in constrained floating-point mode, e.g., with
+`llvm.experimental.constrained.fadd` for `fadd`.
 """
 lower_atomic!(inst::AtomicRMWInst) = API.LLVMExtraLowerAtomicRMWInst(inst) |> Bool
 lower_atomic!(inst::AtomicCmpXchgInst) = API.LLVMExtraLowerAtomicCmpXchgInst(inst) |> Bool
@@ -76,7 +78,9 @@ new block afterwards, and the computation can call intrinsics (see
 
 This is a copy of LLVM's `expandAtomicRMWToCmpXchg`, which is meant for use during code
 generation: here, the loop starts with an atomic load (like it does from LLVM 23), so that
-the result is also valid IR to optimize.
+the result is also valid IR to optimize. Like LLVM's, from LLVM 17 on, the computation in a
+`strictfp` function is built in constrained floating-point mode, e.g., with
+`llvm.experimental.constrained.fadd` for `fadd`.
 """
 expand_to_cmpxchg!(inst::AtomicRMWInst) = API.LLVMExtraExpandAtomicRMWToCmpXchg(inst) |> Bool
 
@@ -228,7 +232,9 @@ Operations that become a `cmpxchg` loop change the control flow like
 instructions that follow it move to a new block. The computation can call intrinsics (see
 [`atomic_rmw_value!`](@ref)).
 
-This is a copy of the partword expansion of AtomicExpandPass.
+This is a copy of the partword expansion of AtomicExpandPass. Like it, from LLVM 19 on, the
+computation in a `cmpxchg` loop in a `strictfp` function is built in constrained
+floating-point mode, e.g., with `llvm.experimental.constrained.fadd` for `fadd`.
 """
 function expand_partword!(inst::AtomicRMWInst, word_size::Integer)
     check_alignment(word_size)

@@ -6,6 +6,11 @@
 // LLVM 22.1.8, where they are private or tied to a TargetLowering, with the target's
 // minimum cmpxchg size as a parameter, and adapted to older LLVM versions where noted.
 //
+// In strictfp functions, LLVM builds the computation of atomicrmw instructions in
+// constrained floating-point mode: lowerAtomicRMWInst and expandAtomicRMWToCmpXchg from
+// LLVM 17, and every ReplacementIRBuilder of AtomicExpandPass from LLVM 19. These copies do
+// the same where they compute floating-point values.
+//
 // AtomicExpandPass runs during code generation, so its expansions don't need to be valid
 // for the IR optimizer. These copies are also used from IR passes, so they differ in that
 // the loops start with an atomic (monotonic) load instead of a plain one (like LLVM 23
@@ -460,6 +465,10 @@ LLVMValueRef LLVMExtraBuildCmpXchgValue(LLVMBuilderRef B, LLVMValueRef PointerVa
 LLVMBool LLVMExtraLowerAtomicRMWInst(LLVMValueRef Inst) {
   AtomicRMWInst *RMWI = unwrap<AtomicRMWInst>(Inst);
   IRBuilder<> Builder(RMWI);
+#if LLVM_VERSION_MAJOR >= 17
+  // (llvm/llvm-project@3701ebe76b99)
+  Builder.setIsFPConstrained(RMWI->getFunction()->hasFnAttribute(Attribute::StrictFP));
+#endif
   Value *Ptr = RMWI->getPointerOperand();
   Value *Val = RMWI->getValOperand();
 
@@ -515,6 +524,10 @@ LLVMBool LLVMExtraLowerAtomicCmpXchgInst(LLVMValueRef Inst) {
 LLVMBool LLVMExtraExpandAtomicRMWToCmpXchg(LLVMValueRef Inst) {
   AtomicRMWInst *AI = unwrap<AtomicRMWInst>(Inst);
   IRBuilder<> Builder(AI);
+#if LLVM_VERSION_MAJOR >= 17
+  // (llvm/llvm-project@3701ebe76b99)
+  Builder.setIsFPConstrained(AI->getFunction()->hasFnAttribute(Attribute::StrictFP));
+#endif
   Value *Loaded = insertRMWCmpXchgLoop(
       Builder, AI->getType(), AI->getPointerOperand(), AI->getAlign(), AI->getOrdering(),
       AI->getSyncScopeID(), AI->isVolatile(),
@@ -642,6 +655,10 @@ LLVMBool LLVMExtraExpandPartwordAtomicRMW(LLVMValueRef RMWI, unsigned MinWordSiz
   SyncScope::ID SSID = AI->getSyncScopeID();
 
   IRBuilder<> Builder(AI);
+#if LLVM_VERSION_MAJOR >= 19
+  // like AtomicExpandPass's ReplacementIRBuilder (llvm/llvm-project@fe893c93b7bd)
+  Builder.setIsFPConstrained(AI->getFunction()->hasFnAttribute(Attribute::StrictFP));
+#endif
 
   PartwordMaskValues PMV =
       createMaskInstrs(Builder, AI->getModule(), AI->getType(), AI->getPointerOperand(),

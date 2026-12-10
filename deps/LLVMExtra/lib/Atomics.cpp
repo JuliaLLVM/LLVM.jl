@@ -520,6 +520,14 @@ LLVMBool LLVMExtraLowerAtomicCmpXchgInst(LLVMValueRef Inst) {
   return true;
 }
 
+LLVMBool LLVMExtraLowerAtomicRMWInstUpstream(LLVMValueRef Inst) {
+  return lowerAtomicRMWInst(unwrap<AtomicRMWInst>(Inst));
+}
+
+LLVMBool LLVMExtraLowerAtomicCmpXchgInstUpstream(LLVMValueRef Inst) {
+  return lowerAtomicCmpXchgInst(unwrap<AtomicCmpXchgInst>(Inst));
+}
+
 // based on llvm::expandAtomicRMWToCmpXchg from AtomicExpandPass.cpp
 LLVMBool LLVMExtraExpandAtomicRMWToCmpXchg(LLVMValueRef Inst) {
   AtomicRMWInst *AI = unwrap<AtomicRMWInst>(Inst);

@@ -8,6 +8,10 @@
   `llvm.experimental.constrained.fadd` for `fadd`, like LLVM's own lowering and
   expansions: from LLVM 17 on for `lower_atomic!` and `expand_to_cmpxchg!`, and from LLVM
   19 on for `expand_partword!`.
+- `lower_atomic!(inst; use_llvm=true)` lowers an atomic instruction with LLVM's own
+  `lowerAtomicRMWInst` or `lowerAtomicCmpXchgInst`, like LLVM's passes do, instead of
+  preserving the alignment and volatility of the instruction. The result depends on the
+  version of LLVM.
 
 
 ## LLVM.jl v10.8

@@ -465,6 +465,14 @@ end
     ccall((:LLVMExtraLowerAtomicCmpXchgInst, libLLVMExtra), LLVMBool, (LLVMValueRef,), CXI)
 end
 
+@llvmapi function LLVMExtraLowerAtomicRMWInstUpstream(lib::Library, RMWI)
+    ccall((:LLVMExtraLowerAtomicRMWInstUpstream, libLLVMExtra), LLVMBool, (LLVMValueRef,), RMWI)
+end
+
+@llvmapi function LLVMExtraLowerAtomicCmpXchgInstUpstream(lib::Library, CXI)
+    ccall((:LLVMExtraLowerAtomicCmpXchgInstUpstream, libLLVMExtra), LLVMBool, (LLVMValueRef,), CXI)
+end
+
 @llvmapi function LLVMExtraExpandAtomicRMWToCmpXchg(lib::Library, RMWI)
     ccall((:LLVMExtraExpandAtomicRMWToCmpXchg, libLLVMExtra), LLVMBool, (LLVMValueRef,), RMWI)
 end

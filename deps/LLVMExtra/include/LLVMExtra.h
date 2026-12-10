@@ -446,8 +446,13 @@ LLVMValueRef LLVMExtraBuildAtomicRMWValue(LLVMBuilderRef B, unsigned Op, LLVMVal
 LLVMValueRef LLVMExtraBuildCmpXchgValue(LLVMBuilderRef B, LLVMValueRef PointerVal, LLVMValueRef Cmp,
                                         LLVMValueRef Val, unsigned Alignment,
                                         LLVMValueRef *Success);
+// lower an atomic instruction to a load and store with the alignment and volatility of the
+// instruction (copies of lowerAtomicRMWInst and lowerAtomicCmpXchgInst), or with LLVM's own
+// functions (the Upstream variants), which don't preserve them
 LLVMBool LLVMExtraLowerAtomicRMWInst(LLVMValueRef RMWI);
 LLVMBool LLVMExtraLowerAtomicCmpXchgInst(LLVMValueRef CXI);
+LLVMBool LLVMExtraLowerAtomicRMWInstUpstream(LLVMValueRef RMWI);
+LLVMBool LLVMExtraLowerAtomicCmpXchgInstUpstream(LLVMValueRef CXI);
 LLVMBool LLVMExtraExpandAtomicRMWToCmpXchg(LLVMValueRef RMWI);
 LLVMValueRef LLVMExtraCastAtomicToInteger(LLVMValueRef Inst);
 LLVMBool LLVMExtraIsNonIntegralPointerType(LLVMModuleRef M, LLVMTypeRef T);

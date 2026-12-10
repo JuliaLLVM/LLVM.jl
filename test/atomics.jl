@@ -197,6 +197,31 @@ end
     @test occursin(r"br i1 .*, label %cmpxchg.store, label %cmpxchg.end", string(f))
     @test !occursin("select", string(f))
 
+    # lowering like LLVM, which drops the volatility and the alignment
+    f, ptr, val = newfun("lower_llvm", T_i32)
+    rmw = atomic_rmw!(builder, O.LLVMAtomicRMWBinOpAdd, ptr, val, SC; align=2, volatile=true)
+    ret!(builder, rmw)
+    @test lower_atomic!(rmw; use_llvm=true)
+    @test occursin(r"load i32, .*, align 4", string(f))
+    @test occursin(r"store i32 .*, align 4", string(f))
+    f, ptr, val = newfun("lower_llvm_cmpxchg", T_i32)
+    cx = atomic_cmpxchg!(builder, ptr, val, val, SC; align=2, volatile=true)
+    ret!(builder, extract_value!(builder, cx, 0))
+    @test lower_atomic!(cx; use_llvm=true)
+    ir = string(f)
+    @test occursin("select", ir) && !occursin("volatile", ir)
+    # (from LLVM 20 on, a cmpxchg keeps its alignment)
+    align = LLVM.version() >= v"20" ? 2 : 4
+    @test occursin(Regex("load i32, .*, align $align"), ir)
+    @test occursin(Regex("store i32 .*, align $align"), ir)
+    # (from LLVM 17 on, using constrained intrinsics in strictfp functions)
+    f, ptr, val = newfun("lower_llvm_strictfp", T_float)
+    push!(f.function_attributes, EnumAttribute("strictfp"))
+    rmw = atomic_rmw!(builder, O.LLVMAtomicRMWBinOpFAdd, ptr, val, MO)
+    ret!(builder, rmw)
+    @test lower_atomic!(rmw; use_llvm=true)
+    @test occursin("llvm.experimental.constrained.fadd", string(f)) == (LLVM.version() >= v"17")
+
     # expanding to a cmpxchg loop
     f, ptr, val = newfun("expand", T_float)
     rmw = atomic_rmw!(builder, O.LLVMAtomicRMWBinOpFAdd, ptr, val, AR; scope="agent")

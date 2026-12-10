@@ -43,23 +43,35 @@ function atomic_cmpxchg_value!(builder::IRBuilder, ptr::Value, cmp::Value, new::
 end
 
 """
-    lower_atomic!(inst::Union{AtomicRMWInst, AtomicCmpXchgInst}) -> Bool
+    lower_atomic!(inst::Union{AtomicRMWInst, AtomicCmpXchgInst};
+                  use_llvm::Bool=false) -> Bool
 
 Replace an `atomicrmw` or `cmpxchg` instruction with non-atomic code that loads the value,
-computes the result, and stores it, with the same alignment and volatility. This is only
-valid when no competing or asynchronous access or synchronization requirement is lost,
-e.g., for thread-private memory. The instruction is erased, so builders positioned at it
-need to be repositioned. Volatile cmpxchg lowering can split the block and move following
-instructions. The computation can call intrinsics
-(see [`atomic_rmw_value!`](@ref)).
+computes the result, and stores it. This is only valid when no competing or asynchronous
+access or synchronization requirement is lost, e.g., for thread-private memory. The
+instruction is erased, so builders positioned at it need to be repositioned. The
+computation can call intrinsics (see [`atomic_rmw_value!`](@ref)). Like in LLVM's lowering,
+from LLVM 17 on, the computation of an `atomicrmw` in a `strictfp` function is built in
+constrained floating-point mode, e.g., with `llvm.experimental.constrained.fadd` for `fadd`.
 
-This is based on LLVM's `lowerAtomicRMWInst` and `lowerAtomicCmpXchgInst`, which don't
-preserve the alignment and volatility. Like LLVM's, from LLVM 17 on, the computation of an
-`atomicrmw` in a `strictfp` function is built in constrained floating-point mode, e.g., with
-`llvm.experimental.constrained.fadd` for `fadd`.
+By default, the loads and stores have the same alignment and volatility as the instruction,
+and a volatile `cmpxchg` only stores if the comparison succeeds, which splits the block and
+moves the instructions that follow to a new block. This is based on LLVM's
+`lowerAtomicRMWInst` and `lowerAtomicCmpXchgInst`, which don't preserve the alignment and
+volatility.
+
+With `use_llvm=true`, this calls LLVM's `lowerAtomicRMWInst` or `lowerAtomicCmpXchgInst`
+instead: the loads and stores are not volatile, and have the ABI alignment of the type (a
+`cmpxchg` keeps its alignment from LLVM 20 on), so the address must be aligned that much.
+This is meant for code that has to produce the same IR as an LLVM pass that uses these
+functions.
 """
-lower_atomic!(inst::AtomicRMWInst) = API.LLVMExtraLowerAtomicRMWInst(inst) |> Bool
-lower_atomic!(inst::AtomicCmpXchgInst) = API.LLVMExtraLowerAtomicCmpXchgInst(inst) |> Bool
+lower_atomic!(inst::AtomicRMWInst; use_llvm::Bool=false) =
+    Bool(use_llvm ? API.LLVMExtraLowerAtomicRMWInstUpstream(inst) :
+                    API.LLVMExtraLowerAtomicRMWInst(inst))
+lower_atomic!(inst::AtomicCmpXchgInst; use_llvm::Bool=false) =
+    Bool(use_llvm ? API.LLVMExtraLowerAtomicCmpXchgInstUpstream(inst) :
+                    API.LLVMExtraLowerAtomicCmpXchgInst(inst))
 
 """
     expand_to_cmpxchg!(inst::AtomicRMWInst) -> Bool

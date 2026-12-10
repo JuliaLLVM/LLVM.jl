@@ -152,9 +152,17 @@ end
     f, ptr, val = newfun("value", T_i32)
     ret!(builder, atomic_rmw_value!(builder, O.LLVMAtomicRMWBinOpSub, val, val))
     @test occursin("sub i32", string(f))
-    f, ptr, val = newfun("fvalue", T_float)
-    ret!(builder, atomic_rmw_value!(builder, O.LLVMAtomicRMWBinOpFMax, val, val))
-    @test occursin("llvm.maxnum", string(f))
+    for (op, intr) in (O.LLVMAtomicRMWBinOpFMax => "llvm.maxnum",
+                       O.LLVMAtomicRMWBinOpFMin => "llvm.minnum",
+                       O.LLVMAtomicRMWBinOpFMaximum => "llvm.maximum",
+                       O.LLVMAtomicRMWBinOpFMinimum => "llvm.minimum",
+                       O.LLVMAtomicRMWBinOpFMaximumNum => "llvm.maximumnum",
+                       O.LLVMAtomicRMWBinOpFMinimumNum => "llvm.minimumnum")
+        LLVM.isavailable(op) || continue
+        f, ptr, val = newfun("value_" * last(split(intr, '.')), T_float)
+        ret!(builder, atomic_rmw_value!(builder, op, val, val))
+        @test occursin("call float @$intr.f32(", string(f))
+    end
     if LLVM.isavailable(O.LLVMAtomicRMWBinOpUIncWrap)
         f, ptr, val = newfun("uinc", T_i32)
         ret!(builder, atomic_rmw_value!(builder, O.LLVMAtomicRMWBinOpUIncWrap, val, val))

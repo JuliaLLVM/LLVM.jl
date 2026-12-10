@@ -70,6 +70,10 @@ AtomicRMWInst::BinOp unwrapRMWBinOp(unsigned Op) {
   case 19: return AtomicRMWInst::FMaximum;
   case 20: return AtomicRMWInst::FMinimum;
 #endif
+#if LLVM_VERSION_MAJOR >= 23
+  case 21: return AtomicRMWInst::FMaximumNum;
+  case 22: return AtomicRMWInst::FMinimumNum;
+#endif
   }
   llvm_unreachable("Invalid LLVMAtomicRMWBinOp value!");
 }

@@ -266,6 +266,28 @@ end
     @test !expand_partword!(rmw, 4)
     @test occursin("= atomicrmw add", string(f))
 
+    # in strictfp functions, the value is computed with constrained floating-point operations
+    # on the versions of LLVM where LLVM's own lowering and expansions do so, and the
+    # volatility and alignment are preserved as usual
+    for strictfp in (false, true),
+        (name, T, expand!, since, preserved) in
+            (("lower", T_float, lower_atomic!, v"17", r"store volatile float .*, align 2"),
+             ("expand", T_float, expand_to_cmpxchg!, v"17", r"cmpxchg volatile .*, align 2"),
+             ("partword", LLVM.HalfType(), rmw->expand_partword!(rmw, 4), v"19",
+              r"cmpxchg volatile .*, align 4"))
+        f, ptr, val = newfun("$(name)_strictfp_$(strictfp)", T)
+        strictfp && push!(f.function_attributes, EnumAttribute("strictfp"))
+        rmw = atomic_rmw!(builder, O.LLVMAtomicRMWBinOpFAdd, ptr, val, MO; align=2,
+                          volatile=true)
+        ret!(builder, rmw)
+        @test expand!(rmw)
+        ir = string(f)
+        constrained = strictfp && LLVM.version() >= since
+        @test occursin("llvm.experimental.constrained.fadd", ir) == constrained
+        @test occursin(r"= fadd (float|half)", ir) == !constrained
+        @test occursin(preserved, ir)
+    end
+
     # accessing a value in the word that contains it
     f, ptr, val = newfun("mask", T_i8)
     before = string(f)

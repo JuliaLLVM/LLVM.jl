@@ -1,6 +1,15 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.9
+
+- In `strictfp` functions, `lower_atomic!`, `expand_to_cmpxchg!` and `expand_partword!`
+  build the computation of an `atomicrmw` in constrained floating-point mode, e.g., with
+  `llvm.experimental.constrained.fadd` for `fadd`, like LLVM's own lowering and
+  expansions: from LLVM 17 on for `lower_atomic!` and `expand_to_cmpxchg!`, and from LLVM
+  19 on for `expand_partword!`.
+
+
 ## LLVM.jl v10.8
 
 - `convert(LLVMType, T)` of `LLVM.Interop` works in a context of any LLVM library. Julia's

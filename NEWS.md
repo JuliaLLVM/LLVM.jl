@@ -15,6 +15,9 @@
   the latest world, like the other hooks, which LLVM calls while it runs the passes.
   Before, they were called in the world of the caller of `run!`, which did not see methods
   defined since, even though they were used to decide which hooks the TTI overrides.
+- `PassException(ex, bt)` only accepts a backtrace as returned by `catch_backtrace()`, no
+  longer one processed into stack frames, and stores it unprocessed as its `bt` field. Its
+  `processed_bt` property, which used to be a field, is computed from it when it is read.
 
 
 ## LLVM.jl v10.9

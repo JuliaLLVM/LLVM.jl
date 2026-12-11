@@ -252,19 +252,14 @@ end
 # the function that a pass builder calls with the optimization remarks that its passes emit
 # (see `PassBuilder`), and a C function pointer that calls it, which is created where the
 # type of the function is known. calling it through that pointer does not need dynamic
-# dispatch, which executables that juliac trims cannot do.
+# dispatch, which executables that juliac trims cannot do. the constructor is defined
+# after `Remark` (in passes.jl), as the pointer's argument types need to be concrete.
 struct RemarkCallback
     f::Any
     ptr::Ptr{Cvoid}
 end
 
 invoke_remark_callback(f, remark) = (f(remark::Remark); nothing)
-
-RemarkCallback(f::F) where {F} =
-    RemarkCallback(f, @cfunction(invoke_remark_callback, Cvoid, (Ref{F}, Any)))
-
-call_remark_callback(cb::RemarkCallback, remark) =
-    ccall(cb.ptr, Cvoid, (Any, Any), cb.f, remark)
 
 mutable struct DiagnosticState
     # diagnostics are reported while the library of the context runs, which may not be the

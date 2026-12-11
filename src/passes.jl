@@ -1113,6 +1113,13 @@ function Remark(di::DiagnosticInfo)
                   column[], arguments)
 end
 
+# see `RemarkCallback` in src/core/context.jl
+RemarkCallback(f::F) where {F} =
+    RemarkCallback(f, @cfunction(invoke_remark_callback, Cvoid, (Ref{F}, Ref{Remark})))
+
+call_remark_callback(cb::RemarkCallback, remark::Remark) =
+    ccall(cb.ptr, Cvoid, (Any, Ref{Remark}), cb.f, remark)
+
 function Base.show(io::IO, remark::Remark)
     print(io, "Remark(:", remark.kind, ", ", repr(remark.pass_name), ", ",
           repr(remark.name), ", ", repr(remark.function_name), ", ", repr(remark.message),

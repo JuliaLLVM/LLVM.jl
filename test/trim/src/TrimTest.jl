@@ -36,24 +36,35 @@ end
 function runtime_llvm()
     lib = LLVM.register_library!(:gpu, LLVMGPU_jll.libLLVMGPU_path::String)
     LLVM.library!(lib) do
+        # the remarks of the inliner are collected using a callback
+        LLVM.clopts("-pass-remarks=inline")
+        remarks = LLVM.Remark[]
         @dispose ctx=LLVM.Context() begin
             mod = parse(LLVM.Module, """
-                define i32 @f(i32 %x) {
+                define internal i32 @g(i32 %x) {
                   %y = add i32 %x, 0
+                  ret i32 %y
+                }
+
+                define i32 @f(i32 %x) {
+                  %y = call i32 @g(i32 %x)
                   ret i32 %y
                 }""")
             LLVM.verify(mod)
 
-            @dispose pb=LLVM.PassBuilder() begin
-                LLVM.add!(pb, "instcombine")
+            @dispose pb=LLVM.PassBuilder(; remarks=r -> push!(remarks, r)) begin
+                LLVM.add!(pb, "inline,function(instcombine)")
                 LLVM.run!(pb, mod)
             end
             LLVM.verify(mod)
             ir = string(mod)
             LLVM.dispose(mod)
             print(Core.stdout, ir)
-            return occursin("ret i32 %x", ir) && !occursin("add", ir)
+            occursin("ret i32 %x", ir) && !occursin("add", ir) || return false
         end
+        remark = only(remarks)
+        println(Core.stdout, remark.message)
+        return remark.pass_name == "inline" && remark.function_name == "f"
     end
 end
 else

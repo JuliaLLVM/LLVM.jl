@@ -1,6 +1,17 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.10
+
+- Applications compiled into trimmed executables (`juliac --trim=safe`) can use LLVM at run
+  time, e.g., to parse a module, run a pipeline of LLVM's passes on it and print it. These
+  executables do not include Julia's LLVM, so they need to bring a standalone library, like
+  that of LLVMGPU_jll (which `juliac` bundles as an artifact), register it using
+  `LLVM.register_library!`, and select it using `LLVM.library!`, which trimmed executables
+  only support from Julia 1.14 on. Custom passes and custom target transform info still
+  need dynamic dispatch, so applications that use them cannot be trimmed yet.
+
+
 ## LLVM.jl v10.9
 
 - In `strictfp` functions, `lower_atomic!`, `expand_to_cmpxchg!` and `expand_partword!`

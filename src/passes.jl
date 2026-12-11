@@ -202,6 +202,14 @@ CustomPass(type, name, callback, required, analyses=false) =
 
 Base.string(pass::CustomPass) = pass.name
 
+# a custom pass that is registered with a pass builder, with the C callbacks that its
+# constructor looks up (see `register!`)
+struct RegisteredPass
+    pass::CustomPass
+    cb::Ptr{Cvoid}
+    parse_cb::Ptr{Cvoid}
+end
+
 @doc (@doc CustomPass)
 ModulePass(name, callback; required::Bool=false, analyses::Bool=false,
            parse_options=nothing) =
@@ -1231,8 +1239,7 @@ mutable struct PassBuilder <: AbstractPassManager
     const library::Library
     passes::Vector{String}
     aa_passes::Vector{String}
-    custom_passes::Vector{CustomPass}
-    custom_callbacks::Vector{Tuple{Ptr{Cvoid},Ptr{Cvoid}}}  # see `pass_callbacks`
+    custom_passes::Vector{RegisteredPass}
     custom_tti::Union{AbstractTargetTransformInfo,Nothing}
     install_tti::Ptr{Cvoid}  # see `target_transform_info!`
     registration_callbacks::Vector{Ptr{Cvoid}}
@@ -1249,9 +1256,8 @@ argument_library(pb::PassBuilder) = pb.library
 # `remarks` is typed to specialize on it, which creating its `RemarkCallback` requires
 function PassBuilder(; remarks::F=nothing, kwargs...) where {F}
     opts = API.LLVMCreatePassBuilderOptions()
-    obj = mark_alloc(PassBuilder(opts, library(), String[], String[], CustomPass[],
-                                 Tuple{Ptr{Cvoid},Ptr{Cvoid}}[], nothing, C_NULL,
-                                 Ptr{Cvoid}[], nothing))
+    obj = mark_alloc(PassBuilder(opts, library(), String[], String[], RegisteredPass[],
+                                 nothing, C_NULL, Ptr{Cvoid}[], nothing))
 
     # dispose of the options if a keyword argument is invalid
     try
@@ -1304,11 +1310,9 @@ used in a pass pipeline.
 See also: [`ModulePass`](@ref), [`FunctionPass`](@ref)
 """
 function register!(pb::PassBuilder, pass::CustomPass)
-    any(p -> p.type === pass.type && p.name == pass.name, pb.custom_passes) &&
+    any(p -> p.pass.type === pass.type && p.pass.name == pass.name, pb.custom_passes) &&
         throw(ArgumentError("pass $(pass.name) is already registered for $(pass.type)"))
-    callbacks = pass_callbacks(pass)
-    push!(pb.custom_passes, pass)
-    push!(pb.custom_callbacks, callbacks)
+    push!(pb.custom_passes, RegisteredPass(pass))
     return pb
 end
 
@@ -1426,7 +1430,7 @@ function run_passes!(pb::PassBuilder, exts::API.LLVMPassBuilderExtensionsRef,
                      target::Union{Module,Function}, tm::Union{Nothing,TargetMachine},
                      pipeline::String, aa_pipeline::Union{Nothing,String})
     # Create state objects to hold callbacks and any caught exceptions
-    states = [CustomPassState(pass, exts) for pass in pb.custom_passes]
+    states = [CustomPassState(p.pass, exts) for p in pb.custom_passes]
     tti_state = pb.custom_tti === nothing ? nothing :
                 ccall(pb.install_tti, Any, (API.LLVMPassBuilderExtensionsRef, Any),
                       exts, pb.custom_tti)::CustomTTIState
@@ -1491,7 +1495,7 @@ end
 # options (or `C_NULL`). they are looked up when the pass is registered rather than when the
 # pipeline runs, so that only programs that use custom passes contain them: they call the
 # functions of the pass dynamically, which executables that juliac trims cannot do.
-function pass_callbacks(pass::CustomPass)
+function RegisteredPass(pass::CustomPass)
     if pass.parse_options !== nothing
         parse_cb = @cfunction(parse_options_callback, Ptr{Cvoid}, (Cstring, Ptr{Cvoid}))
         cb = if pass.type === :module
@@ -1510,7 +1514,7 @@ function pass_callbacks(pass::CustomPass)
         else
             throw(ArgumentError("invalid pass type $(pass.type)"))
         end
-        return cb, parse_cb
+        return RegisteredPass(pass, cb, parse_cb)
     end
     cb = if pass.type === :module && pass.analyses
         @cfunction(module_callback_with_analyses, Cvoid,
@@ -1532,7 +1536,7 @@ function pass_callbacks(pass::CustomPass)
     else
         throw(ArgumentError("invalid pass type $(pass.type)"))
     end
-    return cb, C_NULL
+    return RegisteredPass(pass, cb, C_NULL)
 end
 
 # register the custom passes and the registration callbacks of a pass builder with the
@@ -1541,7 +1545,7 @@ end
 function register_extensions!(exts::API.LLVMPassBuilderExtensionsRef, pb::PassBuilder,
                               states::Vector{CustomPassState})
     # register custom passes
-    for (i, (pass, (cb, parse_cb))) in enumerate(zip(pb.custom_passes, pb.custom_callbacks))
+    for (i, (; pass, cb, parse_cb)) in enumerate(pb.custom_passes)
         state = Ref(states, i)
         if parse_cb != C_NULL
             api = pass.type === :module ?
@@ -1637,7 +1641,7 @@ function print_pipeline(io::IO, pb::PassBuilder, tm::Union{Nothing,TargetMachine
 end
 
 function _print_pipeline(io::IO, pb::PassBuilder, tm::Union{Nothing,TargetMachine})
-    states = [CustomPassState(pass) for pass in pb.custom_passes]
+    states = [CustomPassState(p.pass) for p in pb.custom_passes]
     exts = API.LLVMCreatePassBuilderExtensions()
     try
         GC.@preserve states begin
@@ -1713,7 +1717,7 @@ end
 function _run!(pb::PassBuilder, f::Function, am::FunctionAnalysisManager,
                tm::Union{Nothing,TargetMachine})
     exts = API.LLVMCreatePassBuilderExtensions()
-    states = [CustomPassState(pass, exts) for pass in pb.custom_passes]
+    states = [CustomPassState(p.pass, exts) for p in pb.custom_passes]
     try
         GC.@preserve states begin
             register_extensions!(exts, pb, states)

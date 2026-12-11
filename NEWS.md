@@ -10,6 +10,11 @@
   `LLVM.register_library!`, and select it using `LLVM.library!`, which trimmed executables
   only support from Julia 1.14 on. Custom passes and custom target transform info still
   need dynamic dispatch, so applications that use them cannot be trimmed yet.
+- The hooks of a custom target transform info that `run!` calls before running the passes
+  (`flat_address_space`, `has_branch_divergence` and `is_single_threaded`) are called in
+  the latest world, like the other hooks, which LLVM calls while it runs the passes.
+  Before, they were called in the world of the caller of `run!`, which did not see methods
+  defined since, even though they were used to decide which hooks the TTI overrides.
 
 
 ## LLVM.jl v10.9

@@ -1367,6 +1367,9 @@ function target_transform_info!(pb::PassBuilder,
     # installing the TTI looks at its methods, and its callbacks call them, so they are
     # compiled for its type here, and called through a C function pointer when running the
     # passes. that avoids dynamic dispatch, which executables that juliac trims cannot do.
+    # like the callbacks that LLVM calls, the installation then runs in the latest world, so
+    # it calls the same methods of hooks like `flat_address_space` that its check for which
+    # hooks the TTI overrides finds, also those defined after the caller of `run!` started.
     pb.install_tti = @cfunction(install_custom_tti!, Any,
                                 (API.LLVMPassBuilderExtensionsRef, Ref{T}))
     return pb

@@ -249,23 +249,8 @@ jobs:
           julia --project="$RUNNER_TEMP/llvmgpu" -e '
             using Pkg
             Pkg.develop(path=pwd())
-            Pkg.add(name="LLVMGPU_jll")
-            using LLVMGPU_jll
-            # the README lists the sources of the build, including the LLVM.jl revision
-            readme = read(joinpath(pkgdir(LLVMGPU_jll), "README.md"), String)
-            m = match(r"LLVM\.jl\.git \(revision: `([0-9a-f]+)`\)", readme)
-            m === nothing && error("Could not find the LLVM.jl revision of LLVMGPU_jll")
-            open(ENV["GITHUB_ENV"], "a") do io
-                println(io, "LLVM_TEST_LIBRARY=", LLVMGPU_jll.libLLVMGPU)
-                println(io, "LLVMGPU_REVISION=", m[1])
-            end'
-      - name: Check that LLVMExtra is unchanged
-        run: |
-          if git diff --quiet "$LLVMGPU_REVISION" HEAD -- deps/LLVMExtra; then
-            echo "LLVMGPU_CURRENT=true" >> "$GITHUB_ENV"
-          else
-            echo "::notice::LLVMExtra has changed since LLVMGPU_jll was built (from LLVM.jl $LLVMGPU_REVISION), so the tests with libLLVMGPU are skipped until the JLL is rebuilt."
-          fi
+            Pkg.add(name="LLVMGPU_jll")'
+          julia --project="$RUNNER_TEMP/llvmgpu" .github/llvmgpu.jl
       - name: Test the library
         # the test environment is a workspace, which needs Julia 1.12
         if: env.LLVMGPU_CURRENT == 'true' && matrix.julia != '1.10'
@@ -279,17 +264,21 @@ jobs:
 
   trim:
     # check that applications that depend on LLVM.jl can be compiled into trimmed executables
-    # (see test/trim), which do not include Julia's LLVM
+    # (see test/trim), which do not include Julia's LLVM. from Julia 1.14 on, they can use
+    # LLVM at run time with libLLVMGPU, but like in the gpu job, that is skipped when
+    # LLVMExtra has changed since LLVMGPU_jll was built.
     name: Trimming - Julia ${{ matrix.version }} - ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.12', '1.13', 'nightly']
+        version: ['1.12', '1.13', '~1.14.0-0', 'nightly']
         os: ['ubuntu-latest', 'macOS-latest']
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # llvmgpu.jl compares with the revision LLVMGPU_jll was built from
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
@@ -303,6 +292,15 @@ jobs:
             test/trim
       - name: Run the executable
         run: "$RUNNER_TEMP/build/bin/trimtest"
+      - name: Check that libLLVMGPU can be used
+        # using LLVM at run time needs Julia 1.14 (see test/trim)
+        if: matrix.version != '1.12' && matrix.version != '1.13'
+        run: |
+          julia --project=test/trim -e 'using Pkg; Pkg.instantiate()'
+          julia --project=test/trim .github/llvmgpu.jl
+      - name: Run the executable using LLVM
+        if: env.LLVMGPU_CURRENT == 'true'
+        run: "$RUNNER_TEMP/build/bin/trimtest --runtime"
 
   docs:
     name: Documentation

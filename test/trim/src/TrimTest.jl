@@ -1,7 +1,8 @@
 # an application that depends on LLVM.jl, compiled into a trimmed executable (`juliac
 # --trim`), which does not include Julia's LLVM. LLVM.jl's initialization still runs, so it
 # has to be verifiable and work without that library, and functions whose IR LLVM.jl
-# generates are compiled into the executable.
+# generates are compiled into the executable. with `--runtime`, the executable also uses
+# LLVM at run time (see `runtime_llvm`).
 module TrimTest
 
 using LLVM: LLVM, @dispose
@@ -15,8 +16,8 @@ using LLVMGPU_jll: LLVMGPU_jll
     add!(builder, x, y)
 end
 
-function generated_code(args::Vector{String})
-    n = length(args) + 40
+# `n` is 40, but not a constant
+function generated_code(n::Int)
     add(n, 2) == 42 || return false
     add(UInt16(n), UInt16(2)) == 0x002a || return false
 
@@ -31,7 +32,9 @@ end
 # using LLVM at run time requires a standalone library that the executable bundles, like
 # that of LLVMGPU_jll (as an artifact), since Julia's LLVM isn't available. selecting a
 # library other than Julia's uses a scoped value, which trimmed executables only support
-# from Julia 1.14 on (JuliaLang/julia#62730).
+# from Julia 1.14 on (JuliaLang/julia#62730). this part is compiled into the executable
+# whenever it is supported, but only runs with `--runtime`, as it needs an LLVMGPU_jll that
+# was built from a compatible version of LLVMExtra.
 @static if VERSION >= v"1.14.0-"
 function runtime_llvm()
     lib = LLVM.register_library!(:gpu, LLVMGPU_jll.libLLVMGPU_path::String)
@@ -68,12 +71,16 @@ function runtime_llvm()
     end
 end
 else
-runtime_llvm() = true
+function runtime_llvm()
+    println(Core.stderr, "Using LLVM at run time requires Julia 1.14")
+    return false
+end
 end
 
 function @main(args::Vector{String})
-    generated_code(args) || return 1
-    runtime_llvm() || return 1
+    runtime = "--runtime" in args
+    generated_code(40 + length(args) - runtime) || return 1
+    runtime && (runtime_llvm() || return 1)
     println(Core.stdout, "Hello from a trimmed executable!")
     return 0
 end

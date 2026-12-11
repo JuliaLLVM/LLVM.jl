@@ -635,6 +635,14 @@ end
     @test_throws "power of 2" volatile_load(ptr, 1, Val(3))
 end
 
+@testset "pointer access in a nonzero address space" begin
+    P = Core.LLVMPtr{Float16,3}
+    @test only(code_lowered(LLVM.Interop._pointerref, Tuple{P,Int,Val{1},Val{false}};
+                            generated=true)) isa Core.CodeInfo
+    @test only(code_lowered(LLVM.Interop._pointerset, Tuple{P,Float16,Int,Val{1},Val{false}};
+                            generated=true)) isa Core.CodeInfo
+end
+
 @testset "unsigned index extension" begin
     # `getelementptr` treats its index as signed, so an unsigned index narrower than the
     # pointer must be zero-extended. Sign-extending it sends indices above

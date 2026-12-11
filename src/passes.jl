@@ -1454,6 +1454,7 @@ function run_passes!(pb::PassBuilder, exts::API.LLVMPassBuilderExtensionsRef,
     finally
         diag_state.remark_callback, diag_state.remark_exception = previous_remarks
     end
+    return
 end
 
 function run_pipeline!(pb::PassBuilder, exts::API.LLVMPassBuilderExtensionsRef,

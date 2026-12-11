@@ -1429,7 +1429,7 @@ end
 
         # the callback is only used during the run
         remarks = Remark[]
-        run!(pass, mod; remarks=r -> push!(remarks, r))
+        @test run!(pass, mod; remarks=r -> push!(remarks, r)) === nothing
         @test length(remarks) == 2
         run!(pass, mod)
         @test length(remarks) == 2

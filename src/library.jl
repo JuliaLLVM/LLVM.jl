@@ -209,8 +209,10 @@ end
     check_library(lib, rest...)
 end
 
-@noinline throw_library_mismatch(@nospecialize(x), other::Library, lib::Library) =
-    throw(ArgumentError("$(typeof(x)) belongs to LLVM library :$(other.name) (LLVM $(other.version)), but is used with :$(lib.name) (LLVM $(lib.version))"))
+@noinline function throw_library_mismatch(@nospecialize(x), other::Library, lib::Library)
+    T = string(typeof(x))
+    throw(ArgumentError("$T belongs to LLVM library :$(other.name) (LLVM $(other.version)), but is used with :$(lib.name) (LLVM $(lib.version))"))
+end
 
 
 # for a message returned by a library that may not be the current one
@@ -252,8 +254,9 @@ mutable struct LibrariesState
 end
 const libraries_state = LibrariesState(false)
 
+# only called in a scope (see `current_scope_library`)
 @noinline function scoped_library()
-    scope = ScopedValues.current_scope()
+    scope = ScopedValues.current_scope()::ScopedValues.Scope
     tid = Threads.threadid()
     tid <= length(library_caches) || return current_library[]
     entry = @atomic :acquire library_caches[tid].entry

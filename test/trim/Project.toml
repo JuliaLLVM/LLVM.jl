@@ -4,6 +4,7 @@ version = "0.1.0"
 
 [deps]
 LLVM = "929cbde3-209d-540e-8aea-75f648917ca0"
+LLVMGPU_jll = "a5c41ef1-0fc2-5e62-838b-0d6f5f7d5115"
 
 [sources]
 LLVM = {path = "../.."}

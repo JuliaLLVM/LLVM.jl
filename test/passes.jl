@@ -906,6 +906,25 @@ end
         end
         @test calls[] == 1
     end
+
+    # Exceptions while installing the TTI, before LLVM runs, reach the caller as is, and
+    # leave the pass builder usable with another TTI.
+    struct InstallBoomTTI <: LLVM.AbstractTargetTransformInfo end
+    LLVM.flat_address_space(::InstallBoomTTI) = error("TTI install boom")
+
+    @dispose ctx=Context() mod=make_mod() begin
+        @dispose pb=PassBuilder() begin
+            target_transform_info!(pb, InstallBoomTTI())
+            add!(pb, FunctionPassManager()) do fpm
+                add!(fpm, InferAddressSpacesPass())
+            end
+            @test_throws "TTI install boom" run!(pb, mod)
+
+            target_transform_info!(pb, FlatZeroTTI())
+            run!(pb, mod)
+        end
+        @test !has_addrspacecast(mod)
+    end
 end
 
 @testset "custom passes with analyses" begin
@@ -1410,7 +1429,7 @@ end
 
         # the callback is only used during the run
         remarks = Remark[]
-        run!(pass, mod; remarks=r -> push!(remarks, r))
+        @test run!(pass, mod; remarks=r -> push!(remarks, r)) === nothing
         @test length(remarks) == 2
         run!(pass, mod)
         @test length(remarks) == 2

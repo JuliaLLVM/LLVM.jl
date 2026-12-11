@@ -229,13 +229,13 @@ function process_diagnostic(state, diag_ref::API.LLVMDiagnosticInfoRef)
         state.error === nothing && (state.error = msg)
     elseif sev == API.LLVMDSWarning
         @warn msg
-    elseif sev == API.LLVMDSRemark && state.remark_callback !== nothing
+    elseif sev == API.LLVMDSRemark && (callback = state.remark_callback) !== nothing
         remark = Remark(di)
         if remark === nothing
             @debug msg
         elseif state.remark_exception === nothing
             try
-                state.remark_callback(remark)
+                call_remark_callback(callback, remark)
             catch err
                 state.remark_exception = (err, catch_backtrace())
             end
@@ -249,6 +249,18 @@ function process_diagnostic(state, diag_ref::API.LLVMDiagnosticInfoRef)
     return nothing
 end
 
+# the function that a pass builder calls with the optimization remarks that its passes emit
+# (see `PassBuilder`), and a C function pointer that calls it, which is created where the
+# type of the function is known. calling it through that pointer does not need dynamic
+# dispatch, which executables that juliac trims cannot do. the constructor is defined
+# after `Remark` (in passes.jl), as the pointer's argument types need to be concrete.
+struct RemarkCallback
+    f::Any
+    ptr::Ptr{Cvoid}
+end
+
+invoke_remark_callback(f, remark) = (f(remark::Remark); nothing)
+
 mutable struct DiagnosticState
     # diagnostics are reported while the library of the context runs, which may not be the
     # current library (e.g., when operating on a module outside of its context's scope)
@@ -258,7 +270,7 @@ mutable struct DiagnosticState
 
     # a callback for optimization remarks, while a pass builder that collects them runs,
     # and the exception that it threw
-    remark_callback::Any
+    remark_callback::Union{Nothing,RemarkCallback}
     remark_exception::Union{Nothing,Tuple{Any,Vector}}
 
     DiagnosticState(library) = new(library, nothing, nothing, nothing)

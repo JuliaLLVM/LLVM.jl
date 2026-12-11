@@ -1,6 +1,25 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.10
+
+- Applications compiled into trimmed executables (`juliac --trim=safe`) can use LLVM at run
+  time, e.g., to parse a module, run a pipeline of LLVM's passes on it and print it. These
+  executables do not include Julia's LLVM, so they need to bring a standalone library, like
+  that of LLVMGPU_jll (which `juliac` bundles as an artifact), register it using
+  `LLVM.register_library!`, and select it using `LLVM.library!`, which trimmed executables
+  only support from Julia 1.14 on. Custom passes and custom target transform info still
+  need dynamic dispatch, so applications that use them cannot be trimmed yet.
+- The hooks of a custom target transform info that `run!` calls before running the passes
+  (`flat_address_space`, `has_branch_divergence` and `is_single_threaded`) are called in
+  the latest world, like the other hooks, which LLVM calls while it runs the passes.
+  Before, they were called in the world of the caller of `run!`, which did not see methods
+  defined since, even though they were used to decide which hooks the TTI overrides.
+- `PassException(ex, bt)` only accepts a backtrace as returned by `catch_backtrace()`, no
+  longer one processed into stack frames, and stores it unprocessed as its `bt` field. Its
+  `processed_bt` property, which used to be a field, is computed from it when it is read.
+
+
 ## LLVM.jl v10.9
 
 - In `strictfp` functions, `lower_atomic!`, `expand_to_cmpxchg!` and `expand_partword!`

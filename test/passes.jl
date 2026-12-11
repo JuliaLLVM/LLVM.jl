@@ -564,13 +564,25 @@ end
     if LLVM.version() < v"16"
         @test_throws ArgumentError VectorCombinePass(; early=true)
     else
-        @test VectorCombinePass(; early=true) == "vector-combine<early>"
+        if LLVM.version() >= v"24"
+            @test VectorCombinePass(; early=true) == "vector-combine<early-folds-only>"
+        else
+            @test VectorCombinePass(; early=true) == "vector-combine<early>"
+        end
 
-        # unlike LLVM, which prints both as `vector-combine`, the parameter is printed
+        # the parameter is printed, so that the pipeline can be parsed again (before LLVM 24,
+        # LLVM printed both as `vector-combine`, so LLVMExtra names its pass after them)
         @dispose pb=PassBuilder() begin
-            add!(pb, "function(vector-combine<early>,vector-combine<no-early>,vector-combine)")
+            add!(pb, "function($(VectorCombinePass(; early=true)),$(VectorCombinePass()))")
             @test sprint(print_pipeline, pb) ==
-                  "function(vector-combine<early>,vector-combine,vector-combine)"
+                  "function($(VectorCombinePass(; early=true)),vector-combine)"
+        end
+        if LLVM.version() < v"24"
+            # LLVMExtra also accepts the default, as `no-early`
+            @dispose pb=PassBuilder() begin
+                add!(pb, "function(vector-combine<no-early>)")
+                @test sprint(print_pipeline, pb) == "function(vector-combine)"
+            end
         end
 
         # the early folds don't include scalarizing extracted operands

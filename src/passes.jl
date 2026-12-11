@@ -2264,14 +2264,16 @@ end
 
 The `vector-combine` function pass, as a string for use with [`add!`](@ref) or
 [`run!`](@ref). With `early=true`, it only performs the folds that LLVM's pipelines run
-early on, before vectorization (`vector-combine<early>`). LLVM's own pipeline parser does
-not support that option, which LLVM.jl adds on LLVM 16 and later.
+early on, before vectorization. LLVM's pipeline parser supports that option since LLVM 24
+(`vector-combine<early-folds-only>`); on LLVM 16 to 23, LLVM.jl adds it as
+`vector-combine<early>`.
 """
 function VectorCombinePass(; early::Bool=false)
-    if early && version() < v"16"
-        throw(ArgumentError("vector-combine<early> requires LLVM 16 or later"))
-    end
-    return early ? "vector-combine<early>" : "vector-combine"
+    early || return "vector-combine"
+    atleast(16) || throw(ArgumentError("vector-combine<early> requires LLVM 16 or later"))
+    # LLVM 24 registers the parameter itself (llvm/llvm-project#247180), and parses
+    # `vector-combine<...>` before LLVMExtra's callback is reached
+    return atleast(24) ? "vector-combine<early-folds-only>" : "vector-combine<early>"
 end
 @function_pass "verify" VerifierPass
 @function_pass "verify<domtree>" DominatorTreeVerifierPass

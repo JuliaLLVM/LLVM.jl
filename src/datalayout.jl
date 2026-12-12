@@ -1,7 +1,7 @@
 ## data layout
 
-@public DataLayout, dispose, pointersize, intptr, bit_size, storage_size, abi_size,
-        abi_alignment, frame_alignment, preferred_alignment, element_at, offsetof,
+@public DataLayout, dispose, pointersize, intptr, index_type, bit_size, storage_size,
+        abi_size, abi_alignment, frame_alignment, preferred_alignment, element_at, offsetof,
         is_legal_integer, pointer_alignment
 
 """
@@ -94,6 +94,20 @@ Get the integer type that is the same size as a pointer for the target data layo
 """
 intptr(dl::DataLayout, addrspace::Integer=0) =
     IntegerType(API.LLVMIntPtrTypeForASInContext(context(), dl, addrspace))
+
+"""
+    index_type(dl::DataLayout, [addrspace::Integer])
+
+Get the integer type that LLVM uses for the offset arithmetic of `getelementptr`
+instructions on pointers in the given address space (0 by default), like C++'s
+`DataLayout::getIndexType`. InstCombine also canonicalizes the sequential indices of a GEP
+to this type. Its width is the index size of the address space's `p` specification in the
+data layout string, or the pointer size, i.e., that of [`intptr`](@ref), when the
+specification omits it. It is narrower for pointers that carry more than an address, like
+the 160-bit buffer fat pointers of AMDGPU (address space 7) with their 32-bit offsets.
+"""
+index_type(dl::DataLayout, addrspace::Integer=0) =
+    IntType(Int(API.LLVMExtraGetIndexSizeInBits(dl, addrspace)))
 
 globals_addrspace(dl::DataLayout) = API.LLVMGlobalsAddressSpace(dl) |> Int
 

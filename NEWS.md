@@ -1,6 +1,15 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.11
+
+- `LLVM.index_type(dl[, addrspace])` returns the integer type that LLVM uses for the offset
+  arithmetic of `getelementptr` instructions on pointers in an address space, like C++'s
+  `DataLayout::getIndexType`. It differs from `intptr` when the data layout gives the
+  address space an index narrower than its pointers, e.g., the 32-bit offsets of AMDGPU's
+  160-bit buffer fat pointers.
+
+
 ## LLVM.jl v10.10
 
 - Applications compiled into trimmed executables (`juliac --trim=safe`) can use LLVM at run

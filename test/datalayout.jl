@@ -24,6 +24,14 @@ end
 
     @test LLVM.intptr(dl) == LLVM.intptr(dl, 0) == LLVM.Int32Type()
 
+    @test LLVM.index_type(dl) == LLVM.index_type(dl, 0) == LLVM.Int32Type()
+    # an index narrower than the pointer, like AMDGPU's buffer fat pointers
+    LLVM.DataLayout("e-p:64:64-p7:160:256:256:32") do dl
+        @test LLVM.index_type(dl, 7) == LLVM.Int32Type()
+        @test LLVM.intptr(dl, 7) == LLVM.IntType(160)
+        @test LLVM.index_type(dl, 0) == LLVM.intptr(dl, 0) == LLVM.Int64Type()
+    end
+
     @test LLVM.bit_size(dl, LLVM.Int32Type()) == 32
     @test LLVM.storage_size(dl, LLVM.Int32Type()) == LLVM.abi_size(dl, LLVM.Int32Type()) == 4
     # types whose size isn't a multiple of 8 bits

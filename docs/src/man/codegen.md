@@ -222,6 +222,7 @@ which take a type or an address space:
 
 - `pointersize`
 - `intptr`
+- `index_type`
 - `bit_size`
 - `storage_size`
 - `abi_size`

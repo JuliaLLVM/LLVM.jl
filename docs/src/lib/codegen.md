@@ -63,6 +63,7 @@ LLVM.DataLayout
 dispose(::LLVM.DataLayout)
 LLVM.pointersize
 LLVM.intptr
+LLVM.index_type
 LLVM.bit_size
 LLVM.storage_size
 LLVM.abi_size

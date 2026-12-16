@@ -160,10 +160,11 @@ mutable struct MapperCallbackState
     flags::UInt32
     exception::Union{Nothing,Tuple{Any,Vector}}
     mapped_types::Dict{API.LLVMTypeRef,API.LLVMTypeRef}
+    world::UInt  # the world that the callbacks run in (see `caller_world`)
 
     MapperCallbackState(type_mapper, materializer, vmap, flags) =
         new(type_mapper, materializer, vmap, flags, nothing,
-            Dict{API.LLVMTypeRef,API.LLVMTypeRef}())
+            Dict{API.LLVMTypeRef,API.LLVMTypeRef}(), caller_world())
 end
 
 # the type that `typ` maps to, and whether the type mapper succeeded (if not, the type is
@@ -173,7 +174,8 @@ function mapped_type(state::MapperCallbackState, typ::API.LLVMTypeRef)
     new = get(state.mapped_types, typ, C_NULL)
     new == C_NULL || return new, true
     try
-        new = Base.unsafe_convert(API.LLVMTypeRef, state.type_mapper(LLVMType(typ)))
+        mapped = invoke_callback(state.world, state.type_mapper, LLVMType(typ))
+        new = Base.unsafe_convert(API.LLVMTypeRef, mapped)
         state.mapped_types[typ] = new
         return new, true
     catch err
@@ -216,7 +218,7 @@ function materializer_callback(val, state::MapperCallbackState)
     state.exception === nothing || return failed_mapping(state, val)
     state.materializer === nothing && return null
     try
-        new_val = state.materializer(Value(val))
+        new_val = invoke_callback(state.world, state.materializer, Value(val))
         if new_val === nothing
             return null
         else
@@ -244,11 +246,11 @@ function materialize_global_reference(state::MapperCallbackState, val::API.LLVMV
     state.exception === nothing || return failed()
     try
         if state.materializer !== nothing
-            new_val = state.materializer(Value(val))
+            new_val = invoke_callback(state.world, state.materializer, Value(val))
             new_val === nothing || return Base.unsafe_convert(API.LLVMValueRef, new_val)
         end
-        new_gv = map_value(Value(gv), state.vmap, state.flags, state.type_mapper,
-                           state.materializer)
+        new_gv = invoke_callback(state.world, map_value, Value(gv), state.vmap,
+                                 state.flags, state.type_mapper, state.materializer)
         ok = if kind == API.LLVMExtraNoCFIValueReference
             new_gv isa GlobalValue
         elseif kind == API.LLVMExtraBlockAddressReference

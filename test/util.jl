@@ -524,6 +524,37 @@ end
     end
 end
 
+@testset "mapping callbacks run in the world of the caller" begin
+    # like the callbacks of passes (see test/passes.jl), the type mapper and the
+    # materializer run in the world of the caller, also when mapping the global value that
+    # a constant refers to, which LLVM.jl does with a nested mapping
+    @eval mapper_world_probe() = :old
+    function map_probes()
+        seen = Set{Pair{Symbol,Symbol}}()
+        @dispose ctx=Context(; opaque_pointers=true) mod=parse(LLVM.Module, """
+                declare void @h()
+                @dso = global ptr dso_local_equivalent @h""") begin
+            ValueMap() do vmap
+                type_mapper(typ) = (push!(seen, :type => mapper_world_probe()); typ)
+                function materializer(val)
+                    kind = val isa LLVM.Function ? :global : :constant
+                    push!(seen, kind => mapper_world_probe())
+                    return nothing
+                end
+                map_value(mod.globals["dso"].initializer, vmap; type_mapper, materializer)
+            end
+        end
+        return seen
+    end
+
+    world = Base.get_world_counter()
+    @eval mapper_world_probe() = :new
+    @test Base.invoke_in_world(world, map_probes) ==
+          Set([:type => :old, :constant => :old, :global => :old])
+    @test Base.invokelatest(map_probes) ==
+          Set([:type => :new, :constant => :new, :global => :new])
+end
+
 @testset "what function cloning maps" begin
     # the type mapper is called before anything is cloned for all the types that LLVM maps,
     # and entries for deleted values are not used, also in parts of the function other

@@ -115,6 +115,9 @@ end
 Create an LLJIT as configured by `builder`, taking ownership of the builder.
 """
 function LLJIT(builder::LLJITBuilder)
+    for root in builder.roots
+        root isa ObjectLinkingLayerCreator && (root.world = caller_world())
+    end
     ref = Ref{API.LLVMOrcLLJITRef}()
     # LLVMOrcCreateLLJIT consumes the builder on both success and failure
     err = API.LLVMOrcCreateLLJIT(builder.library, ref, consume!(builder))

@@ -109,6 +109,26 @@ function Base.showerror(io::IO, err::CallbackException)
     showerror(io, err.ex, err.processed_bt, backtrace=true)
 end
 
+# LLVM calls Julia callbacks through C function pointers, which run in the latest world.
+# callbacks that LLVM calls during an operation that Julia code started, like running a pass
+# pipeline, are called in the world of that code instead (using `invoke_callback`), which
+# their state captures using `caller_world` when the operation starts. that way, they see
+# the same methods as their caller, e.g., a compiler that runs in an older world so that
+# methods defined later don't affect it.
+caller_world() = ccall(:jl_get_tls_world_age, UInt, ())
+
+# `Base.invoke_in_world` doesn't change the world in a generated function's generator (a
+# "pure" context), but entering a C function pointer still does. there, the world is
+# restored with `Core._call_in_world_total`, which Julia's compiler uses to evaluate
+# calls in the world it infers code for, and which keeps the context pure.
+function invoke_callback(world::UInt, f, args...)
+    if ccall(:jl_is_in_pure_context, Bool, ())
+        Core._call_in_world_total(world, f, args...)
+    else
+        Base.invoke_in_world(world, f, args...)
+    end
+end
+
 # callbacks may run concurrently, e.g., when LLVM compiles on multiple threads. callbacks
 # run while compiling, so like the registry of diagnostic states (see `DIAGNOSTIC_STATES`)
 # this lock must not switch tasks.

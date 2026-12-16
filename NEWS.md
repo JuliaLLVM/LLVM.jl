@@ -1,6 +1,22 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.12
+
+- Julia callbacks that LLVM calls during an operation started from Julia run in the world
+  of the code that started it, instead of in the latest world: custom passes and the
+  parsers of their options, the hooks of a custom target transform info (also when
+  checking which hooks it overrides), the type mapper and materializer of the value
+  mapping and cloning functions, the function that a `ThreadSafeModule` is called with,
+  and the object linking layer creator of an `LLJIT`. A compiler that runs in an older
+  world, e.g., using `Base.invoke_in_world`, so that packages loaded later cannot
+  invalidate or change it, now also runs its passes in that world. As a result, methods
+  defined after the caller started, e.g., by `include_string` in the same top-level
+  expression, are not visible to these callbacks anymore. Optimization remarks are still
+  reported in the latest world, like the callbacks that ORC calls when it materializes
+  code (definition generators, materialization units and IR transforms).
+
+
 ## LLVM.jl v10.11
 
 - `LLVM.index_type(dl[, addrspace])` returns the integer type that LLVM uses for the offset

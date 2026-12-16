@@ -287,8 +287,12 @@ mutable struct CustomPassState
     # the extensions of the run, to abort it when the callback fails
     exts::API.LLVMPassBuilderExtensionsRef
 
-    CustomPassState(callback) = new(callback, nothing, nothing, [], C_NULL)
-    CustomPassState(pass::CustomPass, exts=C_NULL) = new(pass.callback, nothing, pass, [], exts)
+    # the world that the callbacks run in (see `caller_world`)
+    world::UInt
+
+    CustomPassState(callback) = new(callback, nothing, nothing, [], C_NULL, caller_world())
+    CustomPassState(pass::CustomPass, exts=C_NULL) =
+        new(pass.callback, nothing, pass, [], exts, caller_world())
 end
 
 # record an exception thrown by a callback, and skip the rest of the pipeline, which could
@@ -349,7 +353,7 @@ function module_callback(ref::API.LLVMModuleRef, thunk::Ptr{Cvoid})
     state.exception === nothing || return true
     try
         mod = LLVM.Module(ref)
-        return state.callback(mod)::Bool
+        return invoke_callback(state.world, state.callback, mod)::Bool
     catch err
         fail_pass!(state, err)
         # The callback may have changed IR before throwing. Invalidate all
@@ -363,7 +367,7 @@ function function_callback(ref::API.LLVMValueRef, thunk::Ptr{Cvoid})
     state.exception === nothing || return true
     try
         fun = LLVM.Function(ref)
-        return state.callback(fun)::Bool
+        return invoke_callback(state.world, state.callback, fun)::Bool
     catch err
         fail_pass!(state, err)
         # The callback may have changed IR before throwing. Invalidate all
@@ -382,7 +386,8 @@ function function_callback_with_analyses(ref::API.LLVMValueRef,
     state.exception === nothing || return
     try
         fun = LLVM.Function(ref)
-        preserved = state.callback(fun, FunctionAnalysisManager(am, fun))
+        preserved = invoke_callback(state.world, state.callback, fun,
+                                    FunctionAnalysisManager(am, fun))
         set_preserved!(pa, preserved)
     catch err
         fail_pass!(state, err)
@@ -397,7 +402,8 @@ function module_callback_with_analyses(ref::API.LLVMModuleRef,
     state.exception === nothing || return
     try
         mod = LLVM.Module(ref)
-        preserved = state.callback(mod, ModuleAnalysisManager(am, mod))
+        preserved = invoke_callback(state.world, state.callback, mod,
+                                    ModuleAnalysisManager(am, mod))
         set_module_preserved!(pa, preserved)
     catch err
         fail_pass!(state, err)
@@ -409,7 +415,8 @@ function parse_options_callback(params::Cstring, thunk::Ptr{Cvoid})
     state = Base.unsafe_pointer_to_objref(thunk)::CustomPassState
     state.exception === nothing || return C_NULL
     try
-        options = state.pass.parse_options(unsafe_string(params))
+        options = invoke_callback(state.world, state.pass.parse_options,
+                                  unsafe_string(params))
         occurrence = CustomPassOccurrence(state, options)
         # keep the occurrence alive for as long as the pipeline, which refers to it
         push!(state.occurrences, occurrence)
@@ -429,9 +436,10 @@ function module_callback_with_options(ref::API.LLVMModuleRef,
     try
         mod = LLVM.Module(ref)
         preserved = if state.pass.analyses
-            state.callback(mod, ModuleAnalysisManager(am, mod), occurrence.options)
+            invoke_callback(state.world, state.callback, mod,
+                            ModuleAnalysisManager(am, mod), occurrence.options)
         else
-            state.callback(mod, occurrence.options)::Bool
+            invoke_callback(state.world, state.callback, mod, occurrence.options)::Bool
         end
         set_module_preserved!(pa, preserved)
     catch err
@@ -449,9 +457,10 @@ function function_callback_with_options(ref::API.LLVMValueRef,
     try
         fun = LLVM.Function(ref)
         preserved = if state.pass.analyses
-            state.callback(fun, FunctionAnalysisManager(am, fun), occurrence.options)
+            invoke_callback(state.world, state.callback, fun,
+                            FunctionAnalysisManager(am, fun), occurrence.options)
         else
-            state.callback(fun, occurrence.options)::Bool
+            invoke_callback(state.world, state.callback, fun, occurrence.options)::Bool
         end
         set_preserved!(pa, preserved)
     catch err
@@ -488,9 +497,9 @@ function run_loop_callback(state::CustomPassState, options::Tuple, ref::API.LLVM
     results = LoopAnalysisResults(ar, LPMUpdater(u), parent(header(loop)))
     try
         preserved = if state.pass.analyses
-            state.callback(loop, results, options...)
+            invoke_callback(state.world, state.callback, loop, results, options...)
         else
-            state.callback(loop, options...)::Bool
+            invoke_callback(state.world, state.callback, loop, options...)::Bool
         end
         set_loop_preserved!(pa, preserved, results)
     catch err
@@ -1345,8 +1354,9 @@ end
 @vocabulary Passes target_transform_info!
 
 function install_custom_tti!(exts::API.LLVMPassBuilderExtensionsRef,
-                              tti::AbstractTargetTransformInfo)
-    state, opts = build_custom_tti_options(tti)
+                             tti::AbstractTargetTransformInfo, world::UInt)
+    state, opts = invoke_callback(world, build_custom_tti_options,
+                                  tti)::Tuple{CustomTTIState,API.LLVMTTIOptionsRef}
     API.LLVMPassBuilderExtensionsSetTTI(exts, opts)
     # `SetTTI` copies the options into the extensions, so `opts` can be freed
     # right away. `state` backs the `UserData` pointer the C++ side kept and
@@ -1365,17 +1375,15 @@ revert to LLVM's native TTI (derived from the `TargetMachine`, if any;
 otherwise `TargetTransformInfoImplBase` with full `DataLayout`/`Module`-aware
 defaults).
 """
-function target_transform_info!(pb::PassBuilder,
-                                tti::T) where {T<:AbstractTargetTransformInfo}
+function target_transform_info!(pb::PassBuilder, tti::AbstractTargetTransformInfo)
     pb.custom_tti = tti
-    # installing the TTI looks at its methods, and its callbacks call them, so they are
-    # compiled for its type here, and called through a C function pointer when running the
-    # passes. that avoids dynamic dispatch, which executables that juliac trims cannot do.
-    # like the callbacks that LLVM calls, the installation then runs in the latest world, so
-    # it calls the same methods of hooks like `flat_address_space` that its check for which
-    # hooks the TTI overrides finds, also those defined after the caller of `run!` started.
+    # installing the TTI looks at its methods and calls them, which needs dynamic dispatch.
+    # executables that juliac trims cannot do that, so `run!` calls the installation
+    # through a C function pointer, which is only created here, i.e., in programs that use
+    # a custom TTI. like the callbacks of the TTI, the installation runs in the world of
+    # the caller of `run!` (see `caller_world`).
     pb.install_tti = @cfunction(install_custom_tti!, Any,
-                                (API.LLVMPassBuilderExtensionsRef, Ref{T}))
+                                (API.LLVMPassBuilderExtensionsRef, Any, UInt))
     return pb
 end
 
@@ -1393,6 +1401,9 @@ represents a pass pipeline. The target machine is used to optimize the passes.
 
 The target's context and library are active while the passes run, including in custom
 pass callbacks. The caller's context and library are restored afterwards.
+Custom passes, the parsers of their options and the hooks of a custom target transform info
+run in the world of the caller of `run!`, so methods defined after the caller started (and
+that it cannot call itself) are not visible to them either.
 For a function target, select its library before calling `run!`, since function wrappers
 do not remember their library.
 """
@@ -1432,8 +1443,8 @@ function run_passes!(pb::PassBuilder, exts::API.LLVMPassBuilderExtensionsRef,
     # Create state objects to hold callbacks and any caught exceptions
     states = [CustomPassState(p.pass, exts) for p in pb.custom_passes]
     tti_state = pb.custom_tti === nothing ? nothing :
-                ccall(pb.install_tti, Any, (API.LLVMPassBuilderExtensionsRef, Any),
-                      exts, pb.custom_tti)::CustomTTIState
+                ccall(pb.install_tti, Any, (API.LLVMPassBuilderExtensionsRef, Any, UInt),
+                      exts, pb.custom_tti, caller_world())::CustomTTIState
     ctx = context(target)
     prepare_diagnostic(ctx)
     diag_state = diagnostic_state(ctx)

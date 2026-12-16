@@ -232,8 +232,10 @@ mutable struct ThreadSafeModuleCallback
     ret::Ref{Any}
     callback
     tsm::ThreadSafeModule
+    world::UInt  # the world that the callback runs in (see `caller_world`)
 
-    ThreadSafeModuleCallback(callback, tsm) = new(Ref{Any}(), callback, tsm)
+    ThreadSafeModuleCallback(callback, tsm) =
+        new(Ref{Any}(), callback, tsm, caller_world())
 end
 
 function tsm_callback(data::Ptr{Cvoid}, ref::API.LLVMModuleRef)
@@ -259,7 +261,7 @@ function tsm_callback(cb::ThreadSafeModuleCallback, ref::API.LLVMModuleRef)
     ctx = context(mod)
     activate(ctx)
     try
-        cb.ret = cb.callback(Module(ref))
+        cb.ret = invoke_callback(cb.world, cb.callback, Module(ref))
     catch err
         msg = try
             sprint(Base.display_error, err, Base.catch_backtrace())

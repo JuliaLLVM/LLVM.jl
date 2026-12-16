@@ -188,7 +188,8 @@ function collect_flat_address_operands end
 mutable struct CustomTTIState
     tti::AbstractTargetTransformInfo
     exception::Union{Nothing,Tuple{Any,Vector}}
-    CustomTTIState(tti) = new(tti, nothing)
+    world::UInt  # the world that the callbacks run in (see `caller_world`)
+    CustomTTIState(tti) = new(tti, nothing, caller_world())
 end
 
 # address spaces are passed to LLVM as unsigned 32-bit integers, with all ones meaning none,
@@ -200,6 +201,33 @@ function addrspace_result(as)
     return Cuint(as)
 end
 
+# hooks whose results need converting are called together with that conversion, which can
+# call methods of the result's type (e.g., of an `Integer` or an `AbstractVector`), so that
+# those are looked up in the world of the callbacks too
+assumed_addr_space(tti, val) = addrspace_result(get_assumed_addr_space(tti, val))
+
+function predicated_addr_space(tti, val)
+    result = get_predicated_addr_space(tti, val)
+    result === nothing && return nothing
+    pred, as = result::Tuple{Value,Any}
+    return pred, addrspace_result(as::Integer)
+end
+
+# the 0-based positions of the operands that `collect_flat_address_operands` returns
+function flat_address_operands(tti, iid, max_count)
+    ops = collect_flat_address_operands(tti, iid)::AbstractVector
+    n = length(ops)
+    n <= max_count ||
+        throw(ArgumentError("collect_flat_address_operands returned $n operands, but at most $max_count are supported"))
+    positions = Vector{Cint}(undef, n)
+    for (i, op) in enumerate(ops)
+        op isa Integer && 1 <= op && op - 1 <= typemax(Cint) ||
+            throw(ArgumentError("collect_flat_address_operands must return 1-based argument positions, got $(repr(op))"))
+        positions[i] = op - 1
+    end
+    return positions
+end
+
 # Each trampoline is a top-level (non-closure) function so it can be
 # `@cfunction`'d. They swallow exceptions and record them on the state —
 # LLVM must not see a Julia exception unwind into C.
@@ -209,7 +237,8 @@ function custom_tti_is_noop_addr_space_cast_callback(from::Cuint, to::Cuint,
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return false
     try
-        return is_noop_addr_space_cast(state.tti, UInt(from), UInt(to))::Bool
+        return invoke_callback(state.world, is_noop_addr_space_cast, state.tti,
+                               UInt(from), UInt(to))::Bool
     catch err
         _capture_callback_exception!(state, err)
         return false
@@ -221,7 +250,8 @@ function custom_tti_is_valid_addr_space_cast_callback(from::Cuint, to::Cuint,
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return false
     try
-        return is_valid_addr_space_cast(state.tti, UInt(from), UInt(to))::Bool
+        return invoke_callback(state.world, is_valid_addr_space_cast, state.tti,
+                               UInt(from), UInt(to))::Bool
     catch err
         _capture_callback_exception!(state, err)
         return false
@@ -233,7 +263,8 @@ function custom_tti_addrspaces_may_alias_callback(as0::Cuint, as1::Cuint,
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return true
     try
-        return addrspaces_may_alias(state.tti, UInt(as0), UInt(as1))::Bool
+        return invoke_callback(state.world, addrspaces_may_alias, state.tti,
+                               UInt(as0), UInt(as1))::Bool
     catch err
         # Conservative default on exception: may alias. Matches LLVM's BaseT
         # and avoids the risk of incorrect optimization on partially-transformed
@@ -248,7 +279,8 @@ function custom_tti_can_have_global_initializer_in_as_callback(as::Cuint,
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return false
     try
-        return can_have_non_undef_global_initializer_in_address_space(
+        return invoke_callback(
+                   state.world, can_have_non_undef_global_initializer_in_address_space,
                    state.tti, UInt(as))::Bool
     catch err
         _capture_callback_exception!(state, err)
@@ -261,7 +293,8 @@ function custom_tti_is_source_of_divergence_callback(ref::API.LLVMValueRef,
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return true
     try
-        return is_source_of_divergence(state.tti, Value(ref))::Bool
+        return invoke_callback(state.world, is_source_of_divergence, state.tti,
+                               Value(ref))::Bool
     catch err
         _capture_callback_exception!(state, err)
         # Treat the value as divergent until the pipeline returns and reports
@@ -276,7 +309,8 @@ function custom_tti_is_always_uniform_callback(ref::API.LLVMValueRef,
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return false
     try
-        return is_always_uniform(state.tti, Value(ref))::Bool
+        return invoke_callback(state.world, is_always_uniform, state.tti,
+                               Value(ref))::Bool
     catch err
         _capture_callback_exception!(state, err)
         return false
@@ -288,7 +322,8 @@ function custom_tti_get_assumed_address_space_callback(ref::API.LLVMValueRef,
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return typemax(Cuint)
     try
-        return addrspace_result(get_assumed_addr_space(state.tti, Value(ref)))
+        return invoke_callback(state.world, assumed_addr_space, state.tti,
+                               Value(ref))::Cuint
     catch err
         _capture_callback_exception!(state, err)
         return typemax(Cuint)
@@ -305,15 +340,14 @@ function custom_tti_get_predicated_address_space_callback(
         return typemax(Cuint)
     end
     try
-        result = get_predicated_addr_space(state.tti, Value(ref))
+        result = invoke_callback(state.world, predicated_addr_space, state.tti, Value(ref))
         if result === nothing
             unsafe_store!(out_predicate, API.LLVMValueRef(C_NULL))
             return typemax(Cuint)
         end
-        pred, as = result::Tuple{Value,Any}
-        as_result = addrspace_result(as::Integer)
+        pred, as = result::Tuple{Value,Cuint}
         unsafe_store!(out_predicate, Base.unsafe_convert(API.LLVMValueRef, pred))
-        return as_result
+        return as
     catch err
         _capture_callback_exception!(state, err)
         unsafe_store!(out_predicate, API.LLVMValueRef(C_NULL))
@@ -327,8 +361,8 @@ function custom_tti_rewrite_intrinsic_with_as_callback(
     state = Base.unsafe_pointer_to_objref(ud)::CustomTTIState
     state.exception === nothing || return API.LLVMValueRef(C_NULL)
     try
-        result = rewrite_intrinsic_with_address_space(state.tti,
-                     Value(ii), Value(old), Value(new))
+        result = invoke_callback(state.world, rewrite_intrinsic_with_address_space,
+                                 state.tti, Value(ii), Value(old), Value(new))
         result === nothing && return API.LLVMValueRef(C_NULL)
         return Base.unsafe_convert(API.LLVMValueRef, result::Value)
     catch err
@@ -347,19 +381,13 @@ function custom_tti_collect_flat_address_operands_callback(
         return false
     end
     try
-        ops = collect_flat_address_operands(state.tti, UInt(iid))::AbstractVector
-        n = length(ops)
-        n <= max_count ||
-            throw(ArgumentError("collect_flat_address_operands returned $n operands, but at most $max_count are supported"))
-        for op in ops
-            op isa Integer && 1 <= op && op - 1 <= typemax(Cint) ||
-                throw(ArgumentError("collect_flat_address_operands must return 1-based argument positions, got $(repr(op))"))
+        positions = invoke_callback(state.world, flat_address_operands, state.tti,
+                                    UInt(iid), max_count)::Vector{Cint}
+        for (i, position) in enumerate(positions)
+            unsafe_store!(out_ops, position, i)
         end
-        for (i, op) in enumerate(ops)
-            unsafe_store!(out_ops, Cint(op - 1), i)
-        end
-        unsafe_store!(out_count, Cuint(n))
-        return n > 0
+        unsafe_store!(out_count, Cuint(length(positions)))
+        return !isempty(positions)
     catch err
         _capture_callback_exception!(state, err)
         unsafe_store!(out_count, Cuint(0))
@@ -379,8 +407,11 @@ function build_custom_tti_options(tti::AbstractTargetTransformInfo)
 
     # whether the subtype overrides a hook, i.e., has a method that can be called with the
     # arguments that the callbacks pass: integers as `UInt`, and values as their
-    # concrete wrapper type (so look for any method that accepts some `Value`)
-    overrides(f, argtypes...) = !isempty(methods(f, Tuple{T, argtypes...}))
+    # concrete wrapper type (so look for any method that accepts some `Value`). that is
+    # checked in the world that the callbacks run in, unlike `methods`, which looks at the
+    # latest world.
+    overrides(f, argtypes...) =
+        !isempty(Base._methods(f, Tuple{T, argtypes...}, -1, state.world))
 
     # Scalar fields: only set when the subtype has an override. Unset fields
     # leave LLVM's `TargetTransformInfoImplBase` to answer the query. They're queried
@@ -394,12 +425,13 @@ function build_custom_tti_options(tti::AbstractTargetTransformInfo)
 
     for hook in (is_source_of_divergence, is_always_uniform,
                  get_assumed_addr_space, get_predicated_addr_space)
-        if overrides(hook, Value) && !hasmethod(hook, Tuple{T,Value})
+        if overrides(hook, Value) && !hasmethod(hook, Tuple{T,Value}; world=state.world)
             throw(ArgumentError("$(nameof(hook)) needs a fallback method for Value"))
         end
     end
     if overrides(rewrite_intrinsic_with_address_space, Value, Value, Value) &&
-       !hasmethod(rewrite_intrinsic_with_address_space, Tuple{T,Value,Value,Value})
+       !hasmethod(rewrite_intrinsic_with_address_space, Tuple{T,Value,Value,Value};
+                  world=state.world)
         throw(ArgumentError("rewrite_intrinsic_with_address_space needs a fallback method for Value arguments"))
     end
 

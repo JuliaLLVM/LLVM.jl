@@ -725,10 +725,12 @@ end
         state = LLVM.CustomTTIState(tti)
         ops = zeros(Cint, 32)
         count = Ref{Cuint}()
+        # (called in the latest world, like LLVM calls it)
         GC.@preserve state ops count begin
-            LLVM.custom_tti_collect_flat_address_operands_callback(
-                Cuint(0), pointer(ops), Cuint(32),
-                Base.unsafe_convert(Ptr{Cuint}, count), pointer_from_objref(state))
+            Base.invokelatest(LLVM.custom_tti_collect_flat_address_operands_callback,
+                              Cuint(0), pointer(ops), Cuint(32),
+                              Base.unsafe_convert(Ptr{Cuint}, count),
+                              pointer_from_objref(state))
         end
         return ops[1:count[]], state.exception
     end
@@ -2626,9 +2628,10 @@ end
     result = execute_code("""
         using LLVM.Analysis
         LLVM.clopts("-verify-memoryssa")
+        # (defined separately, as the pass runs in the world of the code that runs it)
+        include_string(Main, $(repr(licm_code)))
         @dispose ctx=Context() begin
             mod = parse(LLVM.Module, $(repr(licm_ir)))
-            licm! = include_string(Main, $(repr(licm_code)))
             @dispose pb=PassBuilder() begin
                 register!(pb, LoopPass("jl-licm", licm!))
                 add!(pb, "function(loop-mssa(jl-licm,licm))")
@@ -3010,5 +3013,121 @@ end
     end
 end
 end # version() >= v"17"
+
+
+@testset "callbacks run in the world of the caller" begin
+    # a compiler can run in an older world, so that methods defined later don't affect it,
+    # e.g., using `invoke_in_world`. the callbacks of the passes that it runs, which LLVM
+    # calls through C function pointers, then need to run in that world too.
+    @eval world_probe() = :old
+
+    # a TTI whose hooks record what they see
+    struct WorldTTI <: LLVM.AbstractTargetTransformInfo
+        seen::Set{Pair{Symbol,Symbol}}
+    end
+    LLVM.flat_address_space(tti::WorldTTI) = (push!(tti.seen, :install => world_probe()); 0)
+    LLVM.get_assumed_addr_space(tti::WorldTTI, ::LLVM.Value) =
+        (push!(tti.seen, :hook => world_probe()); nothing)
+
+    # a TTI whose hook needs a fallback for `Value`, which is only defined later
+    struct FallbackTTI <: LLVM.AbstractTargetTransformInfo end
+    LLVM.is_always_uniform(::FallbackTTI, ::LLVM.Argument) = false
+
+    function probe_module()
+        ptr = supports_typed_pointers() ? "i32*" : "ptr"
+        gptr = supports_typed_pointers() ? "i32 addrspace(2)*" : "ptr addrspace(2)"
+        ir = """
+            @g = internal addrspace(2) constant i32 42
+            define i32 @f(i64 %n) {
+            entry:
+              %p = addrspacecast $gptr @g to $ptr
+              br label %loop
+            loop:
+              %i = phi i64 [ 0, %entry ], [ %i.next, %loop ]
+              %i.next = add i64 %i, 1
+              %c = icmp ult i64 %i.next, %n
+              br i1 %c, label %loop, label %exit
+            exit:
+              %v = load i32, $ptr %p
+              ret i32 %v
+            }"""
+        return parse(LLVM.Module, ir)
+    end
+
+    # custom passes of every kind, with and without analyses and options, and the parser
+    # of the options, record what they see
+    function run_probes()
+        seen = Set{Pair{Symbol,Symbol}}()
+        probe(name) = (push!(seen, name => world_probe()); false)
+        all_analyses(name) = (probe(name); PreservedAnalyses(AllAnalyses))
+        parse_options = _ -> probe(:parse)
+        tti = WorldTTI(seen)
+        @dispose ctx=Context() mod=probe_module() pb=PassBuilder() begin
+            register!(pb, ModulePass("m", _ -> probe(:m)))
+            register!(pb, ModulePass("ma", (_, _) -> all_analyses(:ma); analyses=true))
+            register!(pb, ModulePass("mo", (_, _, _) -> all_analyses(:mo); analyses=true,
+                                   parse_options))
+            register!(pb, FunctionPass("f", _ -> probe(:f)))
+            register!(pb, FunctionPass("fa", (_, _) -> all_analyses(:fa); analyses=true))
+            register!(pb, FunctionPass("fo", (_, _) -> probe(:fo); parse_options))
+            register!(pb, LoopPass("la", (_, _) -> all_analyses(:la)))
+            register!(pb, LoopPass("lo", (_, _) -> probe(:lo); analyses=false,
+                                   parse_options))
+            target_transform_info!(pb, tti)
+            add!(pb, "m,ma,mo<x>,function(f,fa,fo<x>,loop(la,lo<x>),infer-address-spaces)")
+            run!(pb, mod)
+        end
+        return seen
+    end
+    names = (:m, :ma, :mo, :f, :fa, :fo, :la, :lo, :parse, :install, :hook)
+
+    function run_fallback()
+        @dispose ctx=Context() mod=probe_module() pb=PassBuilder() begin
+            target_transform_info!(pb, FallbackTTI())
+            add!(pb, "function(infer-address-spaces)")
+            run!(pb, mod)
+        end
+    end
+
+    # the results of hooks are converted in that world too, e.g., the operand positions of
+    # an `AbstractVector` type whose methods change
+    struct ProbeVector <: AbstractVector{Int} end
+    Base.size(::ProbeVector) = (1,)
+    Base.getindex(::ProbeVector, i::Int) = world_probe() === :old ? 1 : 2
+    struct OperandsWorldTTI <: LLVM.AbstractTargetTransformInfo end
+    LLVM.collect_flat_address_operands(::OperandsWorldTTI, ::UInt) = ProbeVector()
+    function probe_operands()
+        state = LLVM.CustomTTIState(OperandsWorldTTI())
+        ops = zeros(Cint, 32)
+        count = Ref{Cuint}()
+        # (called in the latest world, like LLVM calls it)
+        GC.@preserve state ops count begin
+            Base.invokelatest(LLVM.custom_tti_collect_flat_address_operands_callback,
+                              Cuint(0), pointer(ops), Cuint(32),
+                              Base.unsafe_convert(Ptr{Cuint}, count),
+                              pointer_from_objref(state))
+        end
+        return ops[1:count[]]
+    end
+
+    # compiling code in a generated function's generator, where `invoke_in_world` does not
+    # change the world, uses the world that the generator runs in
+    @generated generated_probes() = QuoteNode(run_probes())
+
+    world = Base.get_world_counter()
+    @eval world_probe() = :new
+    # hooks that the TTIs only override in the latest world
+    LLVM.is_single_threaded(tti::WorldTTI) = (push!(tti.seen, :late => world_probe()); false)
+    LLVM.is_always_uniform(::FallbackTTI, ::LLVM.Value) = false
+
+    @test Base.invoke_in_world(world, run_probes) == Set(name => :old for name in names)
+    @test Base.invokelatest(run_probes) ==
+          Set([(name => :new for name in names)..., :late => :new])
+    @test_throws ArgumentError Base.invoke_in_world(world, run_fallback)
+    @test Base.invokelatest(run_fallback) === nothing
+    @test Base.invoke_in_world(world, generated_probes) == Set(name => :old for name in names)
+    @test Base.invoke_in_world(world, probe_operands) == Cint[0]
+    @test Base.invokelatest(probe_operands) == Cint[1]
+end
 
 end

@@ -184,14 +184,18 @@ mutable struct ObjectLinkingLayerCreator
     exception::Union{Nothing,Tuple{Any,Vector}}
     # the library of the JIT, as the callback may run on another thread
     library::Library
-    ObjectLinkingLayerCreator(cb) = new(cb, nothing, library())
+    # the world that the callback runs in: that of the caller of `LLJIT(builder)`, which
+    # calls it (see `caller_world`)
+    world::UInt
+    ObjectLinkingLayerCreator(cb) = new(cb, nothing, library(), caller_world())
 end
 
 function ollc_callback(ctx::Ptr{Cvoid}, es::API.LLVMOrcExecutionSessionRef, triple::Ptr{Cchar})
     ollc = Base.unsafe_pointer_to_objref(ctx)::ObjectLinkingLayerCreator
     return library!(ollc.library) do
         try
-            layer = ollc.cb(ExecutionSession(es), Base.unsafe_string(triple))::ObjectLinkingLayer
+            layer = invoke_callback(ollc.world, ollc.cb, ExecutionSession(es),
+                                    Base.unsafe_string(triple))::ObjectLinkingLayer
             check_library(ollc.library, layer)
             return consume!(layer)  # the JIT takes ownership of the layer
         catch err

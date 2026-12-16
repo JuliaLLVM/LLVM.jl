@@ -47,6 +47,17 @@ end
 end
 
 @testset "ThreadSafeModule" begin
+    # like the callbacks of passes (see test/passes.jl), the callback runs in the world of
+    # its caller
+    @eval tsm_world_probe() = :old
+    tsm_probe(ts_mod) = ts_mod(_ -> tsm_world_probe())
+    world = Base.get_world_counter()
+    @eval tsm_world_probe() = :new
+    @dispose ts_ctx=ThreadSafeContext() ts_mod=ThreadSafeModule("world") begin
+        @test Base.invoke_in_world(world, tsm_probe, ts_mod) == :old
+        @test Base.invokelatest(tsm_probe, ts_mod) == :new
+    end
+
     @dispose ts_ctx=ThreadSafeContext() ts_mod=ThreadSafeModule("nested") begin
         local borrowed_mod
         ts_mod() do outer
@@ -551,6 +562,24 @@ end
         @test_throws ArgumentError register!(layer[], GDBRegistrationListener())
         dispose(layer[])    # does nothing
     end
+    # LLJIT calls the creator in the world of its caller (see test/passes.jl), not in that
+    # of the code that installed it
+    @eval creator_world_probe() = :old
+    function create_probe_jit()
+        seen = Ref{Symbol}()
+        builder = LLJITBuilder()
+        Base.invokelatest(linking_layer_creator!, builder, (es, triple) -> begin
+            seen[] = creator_world_probe()
+            ObjectLinkingLayer(es, triple)
+        end)
+        @dispose lljit=LLJIT(builder) begin end
+        return seen[]
+    end
+    world = Base.get_world_counter()
+    @eval creator_world_probe() = :new
+    @test Base.invoke_in_world(world, create_probe_jit) == :old
+    @test Base.invokelatest(create_probe_jit) == :new
+
     @dispose lljit=LLJIT() begin
         @dispose oll=ObjectLinkingLayer(lljit.execution_session) begin end
         @test_throws ArgumentError ObjectLinkingLayer(lljit.execution_session,

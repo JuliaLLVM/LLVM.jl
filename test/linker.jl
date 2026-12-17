@@ -72,4 +72,54 @@ end
     end
 end
 
+@testset "warnings" begin
+    # linking modules with different data layouts is reported as a warning
+    function mismatched(f)
+        @dispose ctx=Context() begin
+            @dispose dst=parse(LLVM.Module, """
+                target datalayout = "e-p:64:64"
+                define void @dst() { ret void }""") begin
+                src = parse(LLVM.Module, """
+                    target datalayout = "e-p:32:32"
+                    define void @src() { ret void }""")
+                f(ctx, dst, src)
+            end
+        end
+    end
+
+    # by default, warnings are logged
+    mismatched() do ctx, dst, src
+        @test_logs (:warn, r"different data layouts") link!(dst, src)
+    end
+
+    # they can be collected instead
+    mismatched() do ctx, dst, src
+        result, warnings = @test_logs LLVM.collect_warnings() do
+            link!(dst, src)
+            :done
+        end
+        @test result == :done
+        @test length(warnings) == 1
+        @test occursin("different data layouts", warnings[1])
+    end
+
+    # the previous setting is restored, also when nested or when the function throws
+    mismatched() do ctx, dst, src
+        outer = String[]
+        @test LLVM.collect_warnings!(ctx, outer) === nothing
+        @test_throws ErrorException LLVM.collect_warnings(() -> error("oops"), ctx)
+        _, inner = LLVM.collect_warnings(Returns(nothing), ctx)
+        @test isempty(inner)
+        @test_logs link!(dst, src)
+        @test LLVM.collect_warnings!(ctx, nothing) === outer
+        @test length(outer) == 1
+    end
+
+    # contexts we did not create have no diagnostic handler
+    let foreign_ctx = LLVM.mark_untracked(Context(LLVM.API.LLVMContextCreate()))
+        @test LLVM.collect_warnings!(foreign_ctx, String[]) === nothing
+        LLVM.API.LLVMContextDispose(foreign_ctx)
+    end
+end
+
 end

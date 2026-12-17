@@ -42,6 +42,13 @@ dispose(::Context)
 supports_typed_pointers
 ```
 
+Warnings that LLVM reports in a context are logged, unless they are collected:
+
+```@docs
+LLVM.collect_warnings
+LLVM.collect_warnings!
+```
+
 LLVM.jl also tracks the context in task-local scope:
 
 ```@docs

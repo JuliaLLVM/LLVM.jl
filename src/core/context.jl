@@ -228,7 +228,12 @@ function process_diagnostic(state, diag_ref::API.LLVMDiagnosticInfoRef)
     if sev == API.LLVMDSError
         state.error === nothing && (state.error = msg)
     elseif sev == API.LLVMDSWarning
-        @warn msg
+        warnings = state.warnings
+        if warnings === nothing
+            @warn msg
+        else
+            push!(warnings, msg)
+        end
     elseif sev == API.LLVMDSRemark && (callback = state.remark_callback) !== nothing
         remark = Remark(di)
         if remark === nothing
@@ -273,7 +278,10 @@ mutable struct DiagnosticState
     remark_callback::Union{Nothing,RemarkCallback}
     remark_exception::Union{Nothing,Tuple{Any,Vector}}
 
-    DiagnosticState(library) = new(library, nothing, nothing, nothing)
+    # where warnings are collected instead of being logged (see `collect_warnings!`)
+    warnings::Union{Nothing,Vector{String}}
+
+    DiagnosticState(library) = new(library, nothing, nothing, nothing, nothing)
 end
 
 # contexts are created and disposed concurrently, e.g., by generated functions that build
@@ -292,6 +300,60 @@ function prepare_diagnostic(ctx::Context)
     state = diagnostic_state(ctx)
     state === nothing || (state.error = nothing)
     return nothing
+end
+
+"""
+    LLVM.collect_warnings!(ctx::Context, warnings::Union{Nothing,Vector{String}})
+
+Collect the warnings that LLVM reports in `ctx` in `warnings`, instead of logging them with
+`@warn` as they are reported. Passing `nothing` restores logging. Returns the previous
+setting, which is to be restored afterwards:
+
+```julia
+warnings = String[]
+previous = LLVM.collect_warnings!(ctx, warnings)
+try
+    # ...
+finally
+    LLVM.collect_warnings!(ctx, previous)
+end
+```
+
+This is for code that must not switch tasks, e.g., generated functions: logging may write
+to a stream that yields, while the warnings are reported from a callback that LLVM calls.
+Such code collects the warnings and reports them once it is allowed to, or using a logger
+that does not yield.
+
+Contexts that were not created by LLVM.jl have no diagnostic handler; for those this
+function does nothing and returns `nothing`.
+
+See also: [`LLVM.collect_warnings`](@ref)
+"""
+function collect_warnings!(ctx::Context, warnings::Union{Nothing,Vector{String}})
+    state = diagnostic_state(ctx)
+    state === nothing && return nothing
+    previous = state.warnings
+    state.warnings = warnings
+    return previous
+end
+
+"""
+    LLVM.collect_warnings(f, [ctx::Context]) -> (result, warnings)
+
+Call `f()`, collecting the warnings that LLVM reports in `ctx` (by default, the active
+context) instead of logging them. Returns the result of `f` and the warnings.
+
+See also: [`LLVM.collect_warnings!`](@ref)
+"""
+function collect_warnings(f, ctx::Context=context())
+    warnings = String[]
+    previous = collect_warnings!(ctx, warnings)
+    result = try
+        f()
+    finally
+        collect_warnings!(ctx, previous)
+    end
+    return result, warnings
 end
 
 function check_diagnostic(ctx::Context, failed::Bool=false,

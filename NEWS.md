@@ -1,6 +1,14 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.13
+
+- `LLVM.collect_warnings(f, [ctx])` and `LLVM.collect_warnings!(ctx, warnings)` collect the
+  warnings that LLVM reports in a context instead of logging them with `@warn` as they are
+  reported. Logging may switch tasks, which is not allowed in generated functions, so
+  compilers that run there can now collect the warnings and report them safely.
+
+
 ## LLVM.jl v10.12
 
 - Julia callbacks that LLVM calls during an operation started from Julia run in the world

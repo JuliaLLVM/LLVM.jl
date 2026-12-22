@@ -273,7 +273,8 @@ opcode(inst::Instruction) = API.LLVMGetInstructionOpcode(inst)
 Base.show(io::IO, ::MIME"text/plain", inst::Instruction) = print(io, lstrip(string(inst)))
 
 # instructions are typically only a single line, so always display them in full
-Base.show(io::IO, inst::Instruction) = print(io, typeof(inst), "(", lstrip(string(inst)), ")")
+Base.show(io::IO, inst::Instruction) =
+    print(io, nameof(typeof(inst)), "(", lstrip(string(inst)), ")")
 
 
 ## instruction types
@@ -1429,7 +1430,7 @@ function Base.show(io::IO, ::MIME"text/plain", bundle::OperandBundle)
 end
 
 Base.show(io::IO, bundle::OperandBundle) =
-    print(io, typeof(bundle), "(", string(bundle), ")")
+    print(io, nameof(typeof(bundle)), "(", string(bundle), ")")
 
 @vocabulary IR with_operand_bundles
 

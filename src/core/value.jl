@@ -179,9 +179,10 @@ Base.string(val::Value) = unsafe_message(API.LLVMPrintValueToString(val))
 # by default, only print the value type and its name or address
 function Base.show(io::IO, val::Value)
     if !isempty(name(val))
-        @printf(io, "%s(\"%s\")", typeof(val), name(val))
+        print(io, nameof(typeof(val)), "(\"", name(val), "\")")
     else
-        @printf(io, "%s(%p)", typeof(val), val.ref)
+        print(io, nameof(typeof(val)))
+        @printf(io, "(%p)", val.ref)
     end
 end
 

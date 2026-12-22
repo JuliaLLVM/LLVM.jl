@@ -15,14 +15,14 @@ ismultithreaded() = API.LLVMIsMultithreaded() |> Bool
 @public backends
 
 @doc """
-    LLVM.InitializeAllTargetInfos()
+    LLVM.InitializeAllTargetInfos([lib::LLVM.Library])
 	LLVM.InitializeXXXTargetInfo()
 
 Enables access to specific targets.
 """ InitializeAllTargetInfos
 
 @doc """
-	LLVM.InitializeAllTargets()
+	LLVM.InitializeAllTargets([lib::LLVM.Library])
 	LLVM.InitializeXXXTarget()
 	LLVM.InitializeNativeTarget()
 
@@ -30,14 +30,14 @@ Enables use of specific targets.
 """ InitializeAllTargets
 
 @doc """
-	LLVM.InitializeAllTargetMCs()
+	LLVM.InitializeAllTargetMCs([lib::LLVM.Library])
 	LLVM.InitializeXXXTargetMC()
 
 Enable use of machine code generation for specific targets.
 """ InitializeAllTargetMCs
 
 @doc """
-	LLVM.InitializeAllAsmPrinters()
+	LLVM.InitializeAllAsmPrinters([lib::LLVM.Library])
 	LLVM.InitializeXXXAsmPrinter()
 	LLVM.InitializeNativeAsmPrinter()
 
@@ -45,7 +45,7 @@ Enables use of assembly output functionality for specific targets.
 """ InitializeAllAsmPrinters
 
 @doc """
-	LLVM.InitializeAllAsmParsers()
+	LLVM.InitializeAllAsmParsers([lib::LLVM.Library])
 	LLVM.InitializeXXXAsmParser()
 	LLVM.InitializeNativeAsmParser()
 
@@ -53,7 +53,7 @@ Enables use of assembly parsing functionality for specific targets.
 """ InitializeAllAsmParsers
 
 @doc """
-	LLVM.InitializeAllDisassemblers()
+	LLVM.InitializeAllDisassemblers([lib::LLVM.Library])
 	LLVM.InitializeXXXDisassembler()
 	LLVM.InitializeNativeDisassembler()
 
@@ -113,8 +113,7 @@ for component in libllvm_components
     jl_fname = Symbol(:Initialize, :All, component, :s)
     @eval begin
         @public $jl_fname
-        function $jl_fname()
-            lib = library()
+        function $jl_fname(lib::Library=library())
             for backend in libllvm_backends
                 fn = initializer(lib, backend, $(QuoteNode(component)))
                 fn === nothing || ccall(fn, Cvoid, ())

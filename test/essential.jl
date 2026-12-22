@@ -9,6 +9,7 @@ else
 end
 @test LLVM.InitializeAllTargetInfos() === nothing
 @test LLVM.InitializeAllTargetMCs() === nothing
+@test LLVM.InitializeAllTargetMCs(LLVM.library()) === nothing
 
 end
 

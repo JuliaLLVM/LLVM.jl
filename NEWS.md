@@ -1,6 +1,16 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.13
+
+- `LLVM.InitializeAllTargets` and the other functions that initialize a component of all
+  back-ends take the library to do so for as an optional argument.
+- Code that sets up Julia's LLVM, e.g., by registering targets or defining symbols in its
+  JIT, can be part of applications compiled into trimmed executables (`juliac
+  --trim=safe`), on Julia 1.12 and later. It cannot run there, as these executables do not
+  include Julia's LLVM.
+
+
 ## LLVM.jl v10.12
 
 - Julia callbacks that LLVM calls during an operation started from Julia run in the world

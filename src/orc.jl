@@ -384,7 +384,9 @@ function check_symbol_names(names, what="symbol")
     end
     allunique(names) || throw(ArgumentError("duplicate $what names"))
     lib = isempty(names) ? library() : first(names).library
-    check_library(lib, names...)
+    for name in names
+        check_library(lib, name)
+    end
     return lib
 end
 

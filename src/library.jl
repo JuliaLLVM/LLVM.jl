@@ -211,7 +211,8 @@ end
 
 @noinline function throw_library_mismatch(@nospecialize(x), other::Library, lib::Library)
     T = string(typeof(x))
-    throw(ArgumentError("$T belongs to LLVM library :$(other.name) (LLVM $(other.version)), but is used with :$(lib.name) (LLVM $(lib.version))"))
+    # lazily, as printing a version is not trimmable on Julia 1.12
+    throw(ArgumentError(lazy"$T belongs to LLVM library :$(other.name) (LLVM $(other.version)), but is used with :$(lib.name) (LLVM $(lib.version))"))
 end
 
 
@@ -398,7 +399,8 @@ end
 # functionality that integrates with Julia's code generator only works with Julia's LLVM
 function check_julia_library(what, lib::Library=library())
     lib === julia_library && return
-    error("$what requires the LLVM library that Julia uses, but uses LLVM library :$(lib.name) (LLVM $(lib.version))")
+    # lazily, as printing a version is not trimmable on Julia 1.12
+    error(lazy"$what requires the LLVM library that Julia uses, but uses LLVM library :$(lib.name) (LLVM $(lib.version))")
 end
 
 # the library that the `library` argument of a constructor selects, which is used right away

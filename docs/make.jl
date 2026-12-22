@@ -93,7 +93,9 @@ function main()
     if ci
         deploydocs(
             repo = "github.com/JuliaLLVM/LLVM.jl.git",
-            push_preview = true
+            # Dependabot runs don't get the deploy key, and the job's GITHUB_TOKEN
+            # can't push, so only push previews when the key is available.
+            push_preview = !isempty(get(ENV, "DOCUMENTER_KEY", ""))
         )
     end
 end

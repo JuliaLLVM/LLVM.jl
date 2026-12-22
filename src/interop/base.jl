@@ -74,7 +74,7 @@ function Base.convert(::Type{LLVMType}, typ::Type; allow_boxed::Bool=false)
         LLVMType(ccall(:jl_type_to_llvm, LLVM.API.LLVMTypeRef,
                         (Any, Context, Ptr{Bool}), typ, context(), isboxed_ref))
     if !allow_boxed && isboxed_ref[]
-        error("Conversion of boxed type $typ is not allowed")
+        error(lazy"Conversion of boxed type $typ is not allowed")
     end
 
     return llvmtyp

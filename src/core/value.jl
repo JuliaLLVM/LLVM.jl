@@ -78,7 +78,7 @@ function Base.show(io::IO, val::Value)
         print(io, nameof(typeof(val)), "(\"", name(val), "\")")
     else
         print(io, nameof(typeof(val)))
-        @printf(io, "(%p)", val.ref)
+        @printf(io, "(%p)", val.ref::API.LLVMValueRef)
     end
 end
 

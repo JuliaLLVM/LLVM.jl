@@ -75,7 +75,7 @@ function Base.show(io::IO, ::MIME"text/plain", typ::LLVMType)
 end
 
 function Base.show(io::IO, typ::LLVMType)
-    print(io, typeof(typ), "(", strip(string(typ)), ")")
+    print(io, nameof(typeof(typ)), "(", strip(string(typ)), ")")
 end
 
 Base.isempty(@nospecialize(T::LLVMType)) = false

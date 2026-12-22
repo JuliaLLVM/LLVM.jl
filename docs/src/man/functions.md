@@ -114,7 +114,7 @@ julia> StringAttribute("frame-pointer", "none")
 StringAttribute frame-pointer=none
 
 julia> TypeAttribute("byval", LLVM.Int32Type())
-TypeAttribute 74=LLVM.IntegerType(i32)
+TypeAttribute 74=IntegerType(i32)
 ```
 
 

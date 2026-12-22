@@ -52,4 +52,49 @@ include("Kaleidoscope.jl")
 include("examples.jl")
 include("aqua.jl")
 
+# packages extend `show(::IO, ::Type)`, which should not invalidate code that uses LLVM.jl
+# just because that prints types, e.g., in error messages. such invalidations happen when the
+# types of LLVM objects are not known, so compile functions that use containers of them. this
+# uses a fresh process, as the new method affects all code. the debug checks print types too, so
+# this only holds without them.
+if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
+@testset "invalidations by show methods for types" begin
+    (; out, err, success) = execute_code(raw"""
+        const Values = Vector{LLVM.Value}
+        functions = [
+            "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
+            "show instruction" => (insts -> string(insts[1]), (Vector{LLVM.Instruction},)),
+            "show attribute" => (attrs -> string(attrs[1]), (Vector{LLVM.Attribute},)),
+            "wrapper" => (mod -> triple(mod), (LLVM.Module,)),
+            "conversion" => (T -> convert(LLVMType, T), (DataType,)),
+            "operands" => ((users, vals) -> operands(users[1])[1] = vals[1],
+                           (Vector{LLVM.User}, Values)),
+            "ConstantDataArray" => (data -> ConstantDataArray(data), (Vector{UInt8},)),
+        ]
+        function isvalid_code((f, types))
+            mi = only(Base.specializations(only(methods(f, types))))
+            isdefined(mi, :cache) || return false
+            code = mi.cache
+            while code.max_world != typemax(UInt)
+                isdefined(code, :next) || return false
+                code = code.next
+            end
+            return true
+        end
+        for (name, (f, types)) in functions
+            precompile(f, types) && isvalid_code((f, types)) || error("$name does not compile")
+        end
+
+        struct Foo end
+        Base.show(io::IO, ::Type{Foo}) = print(io, "Foo")
+
+        for (name, function_and_types) in functions
+            isvalid_code(function_and_types) || println(name)
+        end""")
+    @test success
+    success || println(stderr, err)
+    @test out == ""
+end
+end
+
 end

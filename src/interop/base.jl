@@ -26,7 +26,7 @@ end
 function julia_type_to_llvm(@nospecialize(typ::Type), ctx::Union{Context,API.LLVMContextRef},
                             allow_boxed::Bool)
     ref, isboxed = julia_type_to_llvm(typ, ctx)
-    !allow_boxed && isboxed && error("Conversion of boxed type $typ is not allowed")
+    !allow_boxed && isboxed && error(lazy"Conversion of boxed type $typ is not allowed")
     return ref
 end
 

@@ -179,9 +179,10 @@ Base.string(val::Value) = unsafe_message(API.LLVMPrintValueToString(val))
 # by default, only print the value type and its name or address
 function Base.show(io::IO, val::Value)
     if !isempty(name(val))
-        @printf(io, "%s(\"%s\")", typeof(val), name(val))
+        print(io, nameof(typeof(val)), "(\"", name(val), "\")")
     else
-        @printf(io, "%s(%p)", typeof(val), val.ref)
+        print(io, nameof(typeof(val)))
+        @printf(io, "(%p)", val.ref)
     end
 end
 
@@ -252,7 +253,7 @@ replace_uses!(old::Value, new::Value) = API.LLVMReplaceAllUsesWith(old, new)
 
 function replace_uses!(user::User, from::Value, to::Value)
     user isa Constant && !(user isa GlobalValue) &&
-        throw(ArgumentError("Cannot change the operands of a $(typeof(user))"))
+        throw(ArgumentError(lazy"Cannot change the operands of a $(typeof(user))"))
     user isa GlobalValue && !(to isa Constant) &&
         throw(ArgumentError("The operands of a global value must be constants"))
     API.LLVMExtraReplaceUsesOfWith(user, from, to) |> Bool

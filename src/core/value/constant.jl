@@ -475,9 +475,9 @@ function ConstantDataArray(typ::LLVMType, data::AbstractVector{T}) where {T <: U
         throw(ArgumentError("ConstantDataArray does not support elements of type $typ; use ConstantArray instead"))
     end
     isbitstype(T) ||
-        throw(ArgumentError("ConstantDataArray requires elements of a concrete bits type, got $T"))
+        throw(ArgumentError(lazy"ConstantDataArray requires elements of a concrete bits type, got $T"))
     8*sizeof(T) == bits ||
-        throw(ArgumentError("Elements of type $T do not match the size of LLVM type $typ"))
+        throw(ArgumentError(lazy"Elements of type $T do not match the size of LLVM type $(string(typ))"))
 
     # the data is passed as a pointer, so make sure it is stored contiguously
     data isa Array || (data = collect(data))

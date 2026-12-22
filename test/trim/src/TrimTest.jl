@@ -77,8 +77,32 @@ function runtime_llvm()
 end
 end
 
+# a package that sets up Julia's LLVM when it is loaded skips that in the executable, which
+# doesn't include that library, but the code still has to be verifiable. this includes
+# passing a library explicitly, as selecting it using a scoped value requires Julia 1.14.
+function setup_julia_llvm()
+    lib = LLVM.Library(:julia)
+    LLVM.InitializeAllTargets(lib)
+    LLVM.InitializeAllTargetInfos(lib)
+    LLVM.InitializeAllTargetMCs(lib)
+    LLVM.InitializeAllAsmPrinters(lib)
+    LLVM.InitializeAllAsmParsers(lib)
+    @dispose jljit=LLVM.JuliaOJIT() begin
+        jd = @static if VERSION >= v"1.14.0-DEV.2171"
+            something(LLVM.lookup_dylib(jljit.execution_session, "JuliaGlobals"))
+        else
+            jljit.external_dylib
+        end
+        name = LLVM.mangle(jljit, "trimtest_symbol")
+        LLVM.define!(jd, LLVM.absolute_symbols(name => Ptr{Cvoid}(1)))
+        LLVM.lookup(jljit, jd, "trimtest_symbol")
+    end
+    return
+end
+
 function @main(args::Vector{String})
     runtime = "--runtime" in args
+    Base.libllvm_path() === nothing || setup_julia_llvm()
     generated_code(40 + length(args) - runtime) || return 1
     runtime && (runtime_llvm() || return 1)
     println(Core.stdout, "Hello from a trimmed executable!")

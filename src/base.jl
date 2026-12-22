@@ -425,11 +425,10 @@ end
     names = property_names(x, false)
     if s in names
         # the property exists, but its setter does not support this value
-        throw(ArgumentError("cannot set property `$s` of $(typeof(x)) to a value of type " *
-                            string(typeof(only(v)))))
+        throw(ArgumentError(lazy"cannot set property `$s` of $(typeof(x)) to a value of type $(typeof(only(v)))"))
     end
-    error(typeof(x), " has no property `", s, "`; available properties are: ",
-          join(names, ", "))
+    available = join(names, ", ")
+    error(lazy"$(typeof(x)) has no property `$s`; available properties are: $available")
 end
 
 Base.@nospecializeinfer function property_names(@nospecialize(x), private::Bool)

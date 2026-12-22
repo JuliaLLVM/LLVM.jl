@@ -126,6 +126,14 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         const Values = Vector{LLVM.Value}
         functions = [
             "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
+            "wrapper" => (mod -> LLVM.triple(mod), (LLVM.Module,)),
+            "conversion" => (T -> convert(LLVMType, T), (DataType,)),
+            "getproperty" => (vals -> vals[1].foo, (Values,)),
+            "operands" => ((users, vals) -> users[1].operands[1] = vals[1],
+                           (Vector{LLVM.User}, Values)),
+            "replace_uses!" => ((users, vals) -> replace_uses!(users[1], vals[1], vals[2]),
+                                (Vector{LLVM.User}, Values)),
+            "ConstantDataArray" => (data -> ConstantDataArray(data), (Vector{UInt8},)),
         ]
         function isvalid_code((f, types))
             mi = only(Base.specializations(only(methods(f, types))))

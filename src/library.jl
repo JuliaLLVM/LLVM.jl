@@ -209,8 +209,10 @@ end
     check_library(lib, rest...)
 end
 
+# only print the name of the type: printing the type itself would make every wrapper depend on
+# `show(::IO, ::Type)`, which packages extend.
 @noinline function throw_library_mismatch(@nospecialize(x), other::Library, lib::Library)
-    T = string(typeof(x))
+    T = nameof(typeof(x))
     # lazily, as printing a version is not trimmable on Julia 1.12
     throw(ArgumentError(lazy"$T belongs to LLVM library :$(other.name) (LLVM $(other.version)), but is used with :$(lib.name) (LLVM $(lib.version))"))
 end

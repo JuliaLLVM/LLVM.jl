@@ -47,7 +47,7 @@ function Base.setindex!(iter::UserOperandSet, val::Value, i::Int)
     @boundscheck 1 <= i <= length(iter) || throw(BoundsError(iter, i))
     # LLVM uniques constants by their operands (it asserts this, if enabled)
     iter.user isa Constant && !(iter.user isa GlobalValue) &&
-        throw(ArgumentError("Cannot change the operands of a $(typeof(iter.user))"))
+        throw(ArgumentError(lazy"Cannot change the operands of a $(typeof(iter.user))"))
     API.LLVMSetOperand(iter.user, i-1, val)
     return iter
 end

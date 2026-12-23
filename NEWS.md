@@ -1,6 +1,14 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.14
+
+- `LLVM.emit` does not hold up garbage collection on other threads anymore while LLVM
+  generates code. The warnings, remarks and notes that LLVM reports meanwhile are logged
+  afterwards. Contexts with another diagnostic handler than LLVM.jl's, and passes that
+  generate code while optimization remarks are collected, still hold up collections.
+
+
 ## LLVM.jl v10.13
 
 - `LLVM.InitializeAllTargets` and the other functions that initialize a component of all

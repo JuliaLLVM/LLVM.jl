@@ -228,11 +228,11 @@ function process_diagnostic(state, diag_ref::API.LLVMDiagnosticInfoRef)
     if sev == API.LLVMDSError
         state.error === nothing && (state.error = msg)
     elseif sev == API.LLVMDSWarning
-        @warn msg
+        log_diagnostic(state, sev, msg)
     elseif sev == API.LLVMDSRemark && (callback = state.remark_callback) !== nothing
         remark = Remark(di)
         if remark === nothing
-            @debug msg
+            log_diagnostic(state, sev, msg)
         elseif state.remark_exception === nothing
             try
                 call_remark_callback(callback, remark)
@@ -241,10 +241,24 @@ function process_diagnostic(state, diag_ref::API.LLVMDiagnosticInfoRef)
             end
         end
     elseif sev == API.LLVMDSRemark || sev == API.LLVMDSNote
-        @debug msg
+        log_diagnostic(state, sev, msg)
     else
         state.error === nothing &&
             (state.error = "unknown diagnostic severity level $sev")
+    end
+    return nothing
+end
+
+function log_diagnostic(state, sev, msg)
+    deferred = state.deferred
+    deferred === nothing ? log_diagnostic(sev, msg) : push!(deferred, (sev, msg))
+    return nothing
+end
+function log_diagnostic(sev, msg)
+    if sev == API.LLVMDSWarning
+        @warn msg
+    else
+        @debug msg
     end
     return nothing
 end
@@ -273,7 +287,11 @@ mutable struct DiagnosticState
     remark_callback::Union{Nothing,RemarkCallback}
     remark_exception::Union{Nothing,Tuple{Any,Vector}}
 
-    DiagnosticState(library) = new(library, nothing, nothing, nothing)
+    # messages to log later, while LLVM is called in a way that does not allow switching
+    # tasks, which logging can do (see `call_gcsafe`)
+    deferred::Union{Nothing,Vector{Tuple{API.LLVMDiagnosticSeverity,String}}}
+
+    DiagnosticState(library) = new(library, nothing, nothing, nothing, nothing)
 end
 
 # contexts are created and disposed concurrently, e.g., by generated functions that build
@@ -306,6 +324,29 @@ function check_diagnostic(ctx::Context, failed::Bool=false,
     end
     return nothing
 end
+
+# Call `f(gcsafe)`, where `gcsafe` tells whether it can call LLVM while letting the GC run on
+# other threads (see `@llvmapi`). The diagnostics that LLVM reports in `ctx` are then only
+# collected. Returns the result of `f`, and the diagnostics to pass to `log_diagnostics`.
+function call_gcsafe(f, ctx::Context)
+    state = diagnostic_state(ctx)
+    # other diagnostic handlers and remark callbacks could switch tasks. so could a yield
+    # callback, but LLVM.jl doesn't install one, and LLVM can't tell whether there is one.
+    if state === nothing || state.remark_callback !== nothing ||
+       API.LLVMContextGetDiagnosticContext(ctx) != Base.pointer_from_objref(state)
+        return f(false), nothing
+    end
+    messages = state.deferred = Tuple{API.LLVMDiagnosticSeverity,String}[]
+    ret = try
+        f(true)
+    finally
+        state.deferred = nothing
+    end
+    return ret, messages
+end
+
+log_diagnostics(::Nothing) = nothing
+log_diagnostics(messages::Vector) = foreach(((sev, msg),) -> log_diagnostic(sev, msg), messages)
 
 function yield_callback(ctx_ref::API.LLVMContextRef, args::Ptr{Cvoid})
     @assert args == C_NULL

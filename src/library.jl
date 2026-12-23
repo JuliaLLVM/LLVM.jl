@@ -134,6 +134,11 @@ end
 # defines a method without the `lib` argument, `LLVMFoo(args...)`, which calls the library
 # of the arguments that remember one (e.g., contexts and modules), or the current library if
 # there are none. both methods check that all such arguments belong to the library called.
+#
+# spelling a call `gcsafe_ccall` lets the GC run on other threads during it. this is for
+# functions that take long, and only valid if the callbacks that LLVM calls meanwhile do not
+# switch tasks: the GC state belongs to the thread, and is restored on the one that made the
+# call, while the task may have moved to another.
 macro llvmapi(ex)
     Meta.isexpr(ex, :function) || error("@llvmapi expects a function definition")
     sig, body = ex.args
@@ -159,7 +164,7 @@ end
 # `Cstring` arguments through `api_cstring_arg`
 function rewrite_ccalls(ex, fname)
     ex isa Expr || return ex
-    if Meta.isexpr(ex, :call) && ex.args[1] === :ccall
+    if Meta.isexpr(ex, :call) && ex.args[1] in (:ccall, :gcsafe_ccall)
         target = ex.args[2]
         if !(Meta.isexpr(target, :tuple) && length(target.args) == 2 &&
              target.args[1] isa QuoteNode && target.args[2] in (:libllvm, :libLLVMExtra))
@@ -170,10 +175,39 @@ function rewrite_ccalls(ex, fname)
         args = map(args, argtyps.args) do arg, typ
             typ === :Cstring ? :($(GlobalRef(LLVM, :api_cstring_arg))($arg)) : arg
         end
-        return Expr(:call, :ccall, :($(GlobalRef(LLVM, :fptr))(lib, $slot)),
-                    rettyp, argtyps, args...)
+        ptr = :($(GlobalRef(LLVM, :fptr))(lib, $slot))
+        return ex.args[1] === :ccall ?
+            Expr(:call, :ccall, ptr, rettyp, argtyps, args...) :
+            gcsafe_ccall(ptr, rettyp, argtyps.args, args)
     end
     return Expr(ex.head, map(arg -> rewrite_ccalls(arg, fname), ex.args)...)
+end
+
+# the expression for a call that the GC can run during
+function gcsafe_ccall(ptr, rettyp, argtyps, args)
+    @static if VERSION >= v"1.13.0-DEV.70" || v"1.12-DEV.2029" <= VERSION < v"1.13-"
+        typed_args = map((arg, typ) -> :($arg::$typ), args, argtyps)
+        call = Expr(:call, Expr(:$, ptr), typed_args...)
+        return :(Base.@ccall gc_safe=true $call::$rettyp)
+    else
+        # convert the arguments first, as that can run Julia code
+        roots = map(_ -> gensym("root"), args)
+        vals = map(_ -> gensym("val"), args)
+        fptr, state, ret = gensym("fptr"), gensym("state"), gensym("ret")
+        return quote
+            $fptr = $ptr
+            $((:($root = $(GlobalRef(Base, :cconvert))($typ, $arg))
+               for (root, typ, arg) in zip(roots, argtyps, args))...)
+            Base.GC.@preserve $(roots...) begin
+                $((:($val = $(GlobalRef(Base, :unsafe_convert))($typ, $root))
+                   for (val, typ, root) in zip(vals, argtyps, roots))...)
+                $state = ccall(:jl_gc_safe_enter, Int8, ())
+                $ret = ccall($fptr, $rettyp, ($(argtyps...),), $(vals...))
+                ccall(:jl_gc_safe_leave, Cvoid, (Int8,), $state)
+                $ret
+            end
+        end
+    end
 end
 
 # the library that an argument of a wrapper belongs to, for objects that remember it

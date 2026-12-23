@@ -165,6 +165,14 @@ Set the verbosity of the target machine's assembly output.
 asm_verbosity!(tm::TargetMachine, verbose::Bool) =
     API.LLVMSetTargetMachineAsmVerbosity(tm, verbose)
 
+# generating code can take seconds, which should not hold up collections on other threads
+@llvmapi function gcsafe_emit_to_memory_buffer(lib::Library, T, M, codegen, ErrorMessage, OutMemBuf)
+    gcsafe_ccall((:LLVMTargetMachineEmitToMemoryBuffer, libllvm), API.LLVMBool, (API.LLVMTargetMachineRef, API.LLVMModuleRef, API.LLVMCodeGenFileType, Ptr{Cstring}, Ptr{API.LLVMMemoryBufferRef}), T, M, codegen, ErrorMessage, OutMemBuf)
+end
+@llvmapi function gcsafe_emit_to_file(lib::Library, T, M, Filename, codegen, ErrorMessage)
+    gcsafe_ccall((:LLVMTargetMachineEmitToFile, libllvm), API.LLVMBool, (API.LLVMTargetMachineRef, API.LLVMModuleRef, Cstring, API.LLVMCodeGenFileType, Ptr{Cstring}), T, M, Filename, codegen, ErrorMessage)
+end
+
 """
     emit(tm::TargetMachine, mod::Module, filetype::LLVMCodeGenFileType) -> UInt8[]
 
@@ -178,8 +186,10 @@ function _emit(tm::TargetMachine, mod::Module, filetype::API.LLVMCodeGenFileType
     prepare_diagnostic(ctx)
     out_error = Ref{Cstring}(C_NULL)
     out_membuf = Ref{API.LLVMMemoryBufferRef}(C_NULL)
-    status = API.LLVMTargetMachineEmitToMemoryBuffer(tm, mod, filetype,
-                                                     out_error, out_membuf) |> Bool
+    status, messages = call_gcsafe(ctx) do gcsafe
+        emit = gcsafe ? gcsafe_emit_to_memory_buffer : API.LLVMTargetMachineEmitToMemoryBuffer
+        Bool(emit(tm, mod, filetype, out_error, out_membuf))
+    end
     error = out_error[] == C_NULL ? nothing : unsafe_message(out_error[])
     membuf = out_membuf[] == C_NULL ? nothing : mark_alloc(MemoryBuffer(out_membuf[]))
     try
@@ -188,6 +198,7 @@ function _emit(tm::TargetMachine, mod::Module, filetype::API.LLVMCodeGenFileType
         return convert(Vector{UInt8}, membuf)
     finally
         membuf === nothing || dispose(membuf)
+        log_diagnostics(messages)
     end
 end
 
@@ -204,9 +215,16 @@ function _emit(tm::TargetMachine, mod::Module, filetype::API.LLVMCodeGenFileType
     ctx = context(mod)
     prepare_diagnostic(ctx)
     out_error = Ref{Cstring}(C_NULL)
-    status = API.LLVMTargetMachineEmitToFile(tm, mod, path, filetype, out_error) |> Bool
+    status, messages = call_gcsafe(ctx) do gcsafe
+        emit = gcsafe ? gcsafe_emit_to_file : API.LLVMTargetMachineEmitToFile
+        Bool(emit(tm, mod, path, filetype, out_error))
+    end
     error = out_error[] == C_NULL ? nothing : unsafe_message(out_error[])
-    check_diagnostic(ctx, status, something(error, "target emission failed"))
+    try
+        check_diagnostic(ctx, status, something(error, "target emission failed"))
+    finally
+        log_diagnostics(messages)
+    end
 
     return nothing
 end

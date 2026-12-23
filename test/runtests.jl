@@ -136,6 +136,7 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             "ConstantDataArray" => (data -> ConstantDataArray(data), (Vector{UInt8},)),
             "check_layout" => (types -> LLVM.check_layout(types[1], LLVM.API.LLVMValueRef),
                                (Vector{DataType},)),
+            "parse" => (strs -> parse(LLVM.Module, strs[1]), (Vector{AbstractString},)),
             "generate_julia_llvmcall" =>
                 ((f, types, args, what) ->
                     LLVM.Interop.generate_julia_llvmcall(f, types[1], types[2], args, what),

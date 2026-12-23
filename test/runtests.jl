@@ -134,6 +134,16 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             "replace_uses!" => ((users, vals) -> replace_uses!(users[1], vals[1], vals[2]),
                                 (Vector{LLVM.User}, Values)),
             "ConstantDataArray" => (data -> ConstantDataArray(data), (Vector{UInt8},)),
+            "check_layout" => (types -> LLVM.check_layout(types[1], LLVM.API.LLVMValueRef),
+                               (Vector{DataType},)),
+            "generate_julia_llvmcall" =>
+                ((f, types, args, what) ->
+                    LLVM.Interop.generate_julia_llvmcall(f, types[1], types[2], args, what),
+                 (Function, Vector{Any}, Vector{Any}, String)),
+            "emit_return!" =>
+                ((builder, f, vals, types, what) ->
+                    LLVM.Interop.emit_return!(builder, f, vals[1], vals[2], types[1], what),
+                 (IRBuilder, LLVM.Function, Vector{Any}, Vector{LLVMType}, String)),
         ]
         function isvalid_code((f, types))
             mi = only(Base.specializations(only(methods(f, types))))

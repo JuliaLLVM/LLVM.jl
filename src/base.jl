@@ -213,8 +213,8 @@ end
 # check that a wrapper type has the expected layout
 function check_layout(T::Type, R::Type{<:Ptr})
     valid = isbitstype(T) && fieldcount(T) == 1 &&
-            fieldname(T, 1) === :ref && fieldtype(T, 1) === R
-    valid || error("$T should be an immutable struct with a single `ref::$R` field")
+            hasfield(T, :ref) && fieldtype(T, 1) === R
+    valid || error(lazy"$T should be an immutable struct with a single `ref::$R` field")
 end
 
 # construct an object of a type only known at run time, without calling its constructor.

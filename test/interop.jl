@@ -309,6 +309,15 @@ end
     br!(builder, BasicBlock(current_function(builder), "unterminated"))
 end
 @test_throws "generated invalid LLVM IR" lg_invalid()
+@llvmgenerated builder function lg_llvm_type(x::Int)::(LLVM.Int32Type())
+    x
+end
+err = @dispose ctx=Context() begin
+    try lg_llvm_type(1) catch err; err end
+end
+# the message shouldn't refer to the type, whose context has been disposed of
+@test err isa ArgumentError && err.msg isa String &&
+      occursin("return type IntegerType(i32) is not a type", err.msg)
 
 # errors during macro expansion
 @test_throws "requires a return type annotation" @eval @llvmgenerated b function lg_bad(x) end

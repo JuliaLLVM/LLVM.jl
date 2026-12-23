@@ -2428,7 +2428,7 @@ end
 struct AAManager <: AbstractPassManager
     passes::Vector{String}
 
-    AAManager() = new([])
+    AAManager() = new(String[])
 end
 
 Base.string(pb::AAManager) = join(pb.passes, ",")

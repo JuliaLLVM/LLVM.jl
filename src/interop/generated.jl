@@ -68,17 +68,17 @@ function emit_return!(builder::IRBuilder, f::LLVM.Function, @nospecialize(rv),
 
     if rettyp === Union{}
         rv === nothing ||
-            error("$what: the return type is Union{}, so the body should not return a value (got $(typeof(rv)))")
+            error(lazy"$what: the return type is Union{}, so the body should not return a value (got $(typeof(rv)))")
         unreachable!(builder)
     elseif T_ret isa LLVM.VoidType
         rv === nothing ||
-            error("$what: the return type $rettyp has no LLVM representation, so the body should return `nothing` (got $(typeof(rv)))")
+            error(lazy"$what: the return type $rettyp has no LLVM representation, so the body should return `nothing` (got $(typeof(rv)))")
         ret!(builder)
     else
         rv isa Value ||
-            error("$what: the body should return an LLVM value of type $(string(T_ret)), for return type $rettyp (got $(typeof(rv)))")
+            error(lazy"$what: the body should return an LLVM value of type $(string(T_ret)), for return type $rettyp (got $(typeof(rv)))")
         rv.value_type == T_ret ||
-            error("$what: the body returned a value of type $(string(rv.value_type)), but return type $rettyp lowers to $(string(T_ret))")
+            error(lazy"$what: the body returned a value of type $(string(rv.value_type)), but return type $rettyp lowers to $(string(T_ret))")
         ret!(builder, rv)
     end
     return
@@ -92,9 +92,14 @@ _generate_llvmcall(@nospecialize(args...)) =
 function generate_julia_llvmcall(@nospecialize(gen), @nospecialize(rettyp),
                                  @nospecialize(argtypes), argexprs::Vector{Any},
                                  what::String, sparams::Union{Nothing,Vector{Any}}=nothing)
-    rettyp isa Type || throw(ArgumentError("$what: return type $rettyp is not a type"))
+    if !(rettyp isa Type)
+        # this can be an LLVM object whose context is disposed of before the error is printed,
+        # so convert it to a string now, without inferring how
+        str = Base.inferencebarrier(sprint)(print, rettyp)::String
+        throw(ArgumentError("$what: return type $str is not a type"))
+    end
     (argtypes isa DataType && argtypes <: Tuple && !Base.isvatuple(argtypes)) ||
-        throw(ArgumentError("$what: argument types $argtypes are not a tuple type of fixed length"))
+        throw(ArgumentError(lazy"$what: argument types $argtypes are not a tuple type of fixed length"))
     params = argtypes.parameters::Core.SimpleVector
     nargs = length(params)
     length(argexprs) == nargs ||
@@ -115,7 +120,7 @@ function generate_julia_llvmcall(@nospecialize(gen), @nospecialize(rettyp),
             end
             T_arg = convert(LLVMType, T; allow_boxed=true)
             isghosttype(T_arg) &&
-                throw(ArgumentError("$what: argument $i of type $T has no LLVM representation"))
+                throw(ArgumentError(lazy"$what: argument $i of type $T has no LLVM representation"))
             push!(T_args, T_arg)
             push!(abi_args, i)
         end

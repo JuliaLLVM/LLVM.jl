@@ -354,7 +354,7 @@ the module, its `source_filename` unless the IR specifies one, and the file name
 errors.
 """
 function Base.parse(::Type{Module}, ir::AbstractString; name::AbstractString="")
-    ir = String(ir)
+    ir = api_string(ir)
     data = unsafe_wrap(Vector{UInt8}, ir)
     ctx = context()
     membuf = MemoryBuffer(data, name, false)

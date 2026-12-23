@@ -1,3 +1,11 @@
+using Base.CoreLogging: CoreLogging, AbstractLogger, with_logger
+
+struct ThrowingLogger <: AbstractLogger end
+CoreLogging.min_enabled_level(::ThrowingLogger) = CoreLogging.Warn
+CoreLogging.shouldlog(::ThrowingLogger, args...) = true
+CoreLogging.catch_exceptions(::ThrowingLogger) = false
+CoreLogging.handle_message(::ThrowingLogger, args...; kwargs...) = error("cannot log")
+
 @testset "targetmachine" begin
 
 # the host CPU
@@ -69,6 +77,39 @@ end
         @test String(LLVM.emit(tm, mod, LLVM.API.LLVMAssemblyFile)) == asm
 
         @test_throws LLVMException LLVM.emit(tm, mod, LLVM.API.LLVMAssemblyFile, "/")
+    end
+
+    # warnings are logged when LLVM is done, as logging can switch tasks. that's also why
+    # errors while logging can be thrown, which isn't possible from a callback.
+    @dispose ctx=Context(; opaque_pointers=true) mod=parse(LLVM.Module, """
+            define void @large() "warn-stack-size"="1" {
+              %a = alloca [256 x i8]
+              call void asm sideeffect "", "r"(ptr %a)
+              ret void
+            }""") begin
+        warning = (:warn, r"stack frame size.*large")
+        mktemp() do path, io
+            for args in ((), (path,))
+                emit() = LLVM.emit(tm, mod, LLVM.API.LLVMAssemblyFile, args...)
+                @test_logs warning emit()
+                @test_throws "cannot log" with_logger(emit, ThrowingLogger())
+            end
+
+            # another diagnostic handler is called immediately
+            handler = @cfunction((_, count) -> (unsafe_store!(count, unsafe_load(count) + 1); nothing),
+                                 Cvoid, (LLVM.API.LLVMDiagnosticInfoRef, Ptr{Int}))
+            count = Ref(0)
+            GC.@preserve count begin
+                previous = (LLVM.API.LLVMContextGetDiagnosticHandler(ctx),
+                            LLVM.API.LLVMContextGetDiagnosticContext(ctx))
+                LLVM.API.LLVMContextSetDiagnosticHandler(
+                    ctx, handler, Base.unsafe_convert(Ptr{Int}, count))
+                @test LLVM.call_gcsafe(identity, ctx) == (false, nothing)
+                @test_logs LLVM.emit(tm, mod, LLVM.API.LLVMAssemblyFile)
+                LLVM.API.LLVMContextSetDiagnosticHandler(ctx, previous...)
+            end
+            @test count[] > 0
+        end
     end
 
     dispose(LLVM.DataLayout(tm))

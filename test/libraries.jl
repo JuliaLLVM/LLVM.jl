@@ -26,3 +26,17 @@ lib = LLVM.library()
 end
 
 end
+
+@testset "GC-safe calls" begin
+    # `jl_gc_unsafe_enter` returns the state that the call runs in: 2 is GC-safe
+    @eval gc_state_during_call() =
+        $(LLVM.gcsafe_ccall(:(cglobal(:jl_gc_unsafe_enter)), :Int8, [], []))
+    @test gc_state_during_call() == 2
+
+    # the call restores the state (`jl_ver_major` doesn't change it)
+    @eval function gc_state_after_call()
+        $(LLVM.gcsafe_ccall(:(cglobal(:jl_ver_major)), :Cint, [], []))
+        ccall(:jl_gc_unsafe_enter, Int8, ())
+    end
+    @test gc_state_after_call() == 0
+end

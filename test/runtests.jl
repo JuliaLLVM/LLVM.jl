@@ -126,7 +126,11 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         const Values = Vector{LLVM.Value}
         constant_array = ((types, data) -> ConstantArray(types[1], data[1]),
                           (Vector{LLVMType}, Vector{Any}))
+        attribute_value = (attrs -> attrs[1].value, (Vector{LLVM.Attribute},))
+        metadata_range = (mds -> LLVM.ConstantRange(mds[1]), (Vector{LLVM.MDNode},))
         functions = [
+            "attribute value" => attribute_value,
+            "metadata range" => metadata_range,
             "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
             "wrapper" => (mod -> LLVM.triple(mod), (LLVM.Module,)),
             "conversion" => (T -> convert(LLVMType, T), (DataType,)),
@@ -171,7 +175,11 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
 
         for (name, function_and_types) in functions
             isvalid_code(function_and_types) || println(name)
-        end""")
+        end
+
+        Base.:(>=)(::Foo, ::Integer) = false
+        isvalid_code(attribute_value) || println("attribute value after >=")
+        isvalid_code(metadata_range) || println("metadata range after >=")""")
     @test success
     success || println(stderr, err)
     @test out == ""

@@ -319,6 +319,14 @@ function compute_range(f::F, ::Val{M}, nbits::Integer, a::ConstantRange{N},
     success === false && return nothing
     return unsafe_range(nbits, buf[][5], buf[][6])
 end
+# specialize common widths, and hide the call for wider ranges from inference: `ntuple` with an
+# unknown length makes the caller prone to invalidation by new `>=` methods
+function compute_range(f::F, nbits::Integer) where {F}
+    N = nwords(nbits)
+    N == 1 && return compute_range(f, Val(1), nbits)
+    N == 2 && return compute_range(f, Val(2), nbits)
+    return Base.inferencebarrier(compute_range)(f, Val(N), nbits)::Union{Nothing,ConstantRange}
+end
 compute_range(f, nbits::Integer, a::ConstantRange{N}) where {N} =
     compute_range(f, Val(N), nbits, a)
 compute_range(f, nbits::Integer, a::ConstantRange{N}, b::ConstantRange{N}) where {N} =

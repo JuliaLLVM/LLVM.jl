@@ -619,7 +619,7 @@ Create a constant array of values of the given type and data.
     [`ConstantDataArray`](@ref), `ConstantAggregateZero`, `UndefValue`, or `PoisonValue`.
 """
 function ConstantArray(typ::LLVMType, data::AbstractArray{<:Constant,N}) where {N}
-    @assert all(x->x==typ, value_type.(data))
+    @assert all(x -> value_type(x) == typ, data)
 
     if N == 1
         refs = value_refs(data)

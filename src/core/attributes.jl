@@ -315,11 +315,9 @@ end
 
 function value(attr::ConstantRangeAttribute)
     nbits = API.LLVMExtraGetConstantRangeAttributeValue(attr, C_NULL, C_NULL)
-    n = nwords(nbits)
-    lower = Vector{UInt64}(undef, n)
-    upper = Vector{UInt64}(undef, n)
-    API.LLVMExtraGetConstantRangeAttributeValue(attr, lower, upper)
-    return unsafe_range(nbits, Tuple(lower)::Words, Tuple(upper)::Words)
+    compute_range(nbits) do lo, hi
+        API.LLVMExtraGetConstantRangeAttributeValue(attr, lo, hi)
+    end::ConstantRange
 end
 
 kind(attr::ConstantRangeAttribute) = attribute_kind_name(attribute_kind_id(attr))

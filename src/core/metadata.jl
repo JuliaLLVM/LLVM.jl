@@ -324,7 +324,7 @@ are not in any of them.
 function ConstantRange(md::MDNode)
     nbits = API.LLVMExtraGetConstantRangeFromMetadata(md, C_NULL, C_NULL)
     nbits == 0 && throw(ArgumentError("Metadata is not a valid list of ranges"))
-    compute_range(Val(nwords(nbits)), nbits) do lo, hi
+    compute_range(nbits) do lo, hi
         API.LLVMExtraGetConstantRangeFromMetadata(md, lo, hi)
     end
 end

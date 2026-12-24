@@ -3542,6 +3542,10 @@ end
                       ConstantRange(32, 0, 100)
                 @test ConstantRangeAttribute("range", 128, UInt64[0, 0], UInt64[1, 1]).value ==
                       ConstantRange(128, 0, UInt128(1) << 64 | 1)
+                @test ConstantRangeAttribute("range", 192, UInt64[1, 2, 3], UInt64[4, 5, 6]).value ==
+                      ConstantRange(192,
+                                    big(1) | (big(2) << 64) | (big(3) << 128),
+                                    big(4) | (big(5) << 64) | (big(6) << 128))
                 @test sprint(show, attr) ==
                       "ConstantRangeAttribute(:range, ConstantRange(64, 0, 4294967296))"
                 @test_throws ArgumentError ConstantRangeAttribute(:range, ConstantRange(64))

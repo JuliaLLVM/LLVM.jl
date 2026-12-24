@@ -115,16 +115,22 @@ end
     @test not_inlined == []
 end
 
-# packages extend `show(::IO, ::Type)`, which should not invalidate code that uses LLVM.jl
-# just because that prints types, e.g., in error messages. such invalidations happen when the
-# types of LLVM objects are not known, so compile functions that use containers of them. this
-# uses a fresh process, as the new method affects all code. the debug checks print types too, so
-# this only holds without them.
+# packages extend functions like `show(::IO, ::Type)` for their own types, which should not
+# invalidate code that uses LLVM.jl, e.g., just because that prints types in error messages. such
+# invalidations happen when the types of LLVM objects are not known, so compile functions that use
+# containers of them. this uses a fresh process, as the new methods affect all code. the debug
+# checks print types too, so this only holds without them.
 if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
-@testset "invalidations by show methods for types" begin
+@testset "invalidations by methods of other packages" begin
     (; out, err, success) = execute_code(raw"""
         const Values = Vector{LLVM.Value}
+        constant_array = ((types, data) -> ConstantArray(types[1], data[1]),
+                          (Vector{LLVMType}, Vector{Any}))
+        attribute_value = (attrs -> attrs[1].value, (Vector{LLVM.Attribute},))
+        metadata_range = (mds -> LLVM.ConstantRange(mds[1]), (Vector{LLVM.MDNode},))
         functions = [
+            "attribute value" => attribute_value,
+            "metadata range" => metadata_range,
             "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
             "wrapper" => (mod -> LLVM.triple(mod), (LLVM.Module,)),
             "conversion" => (T -> convert(LLVMType, T), (DataType,)),
@@ -172,16 +178,24 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             end
             return true
         end
-        for (name, (f, types)) in functions
+        for (name, (f, types)) in [functions; "ConstantArray" => constant_array]
             precompile(f, types) && isvalid_code((f, types)) || error("$name does not compile")
         end
+
+        struct Style <: Base.BroadcastStyle end
+        Base.Broadcast.materialize(::Base.Broadcast.Broadcasted{Style}) = nothing
+        isvalid_code(constant_array) || println("ConstantArray after materialize")
 
         struct Foo end
         Base.show(io::IO, ::Type{Foo}) = print(io, "Foo")
 
         for (name, function_and_types) in functions
             isvalid_code(function_and_types) || println(name)
-        end""")
+        end
+
+        Base.:(>=)(::Foo, ::Integer) = false
+        isvalid_code(attribute_value) || println("attribute value after >=")
+        isvalid_code(metadata_range) || println("metadata range after >=")""")
     @test success
     success || println(stderr, err)
     @test out == ""

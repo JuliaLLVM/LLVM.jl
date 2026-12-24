@@ -627,7 +627,7 @@ function ConstantRange(v::Value; signed::Bool=false, at::Union{Nothing,Instructi
                        datalayout::Union{Nothing,DataLayout}=nothing,
                        use_instruction_info::Bool=true)
     nbits = checked_integer_width(v)
-    result = compute_range(Val(nwords(nbits)), nbits) do lo, hi
+    result = compute_range(nbits) do lo, hi
         API.LLVMExtraComputeConstantRange(v, signed, use_instruction_info,
                                           something(assumptions, C_NULL),
                                           something(at, C_NULL), something(domtree, C_NULL),
@@ -653,7 +653,7 @@ function KnownBits(v::Value; at::Union{Nothing,Instruction}=nothing,
                    use_instruction_info::Bool=true)
     nbits = checked_integer_width(v)
     # known bits have the same layout as a range: reuse its machinery
-    result = compute_range(Val(nwords(nbits)), nbits) do zero, one
+    result = compute_range(nbits) do zero, one
         API.LLVMExtraComputeKnownBits(v, use_instruction_info,
                                       something(assumptions, C_NULL), something(at, C_NULL),
                                       something(domtree, C_NULL),
@@ -836,14 +836,14 @@ function ConstantRange(lvi::LazyValueInfo, v::Value; at::Union{Nothing,Instructi
     if from === nothing && to === nothing
         at === nothing &&
             throw(ArgumentError("Either a context instruction or an edge is required"))
-        compute_range(Val(nwords(nbits)), nbits) do lo, hi
+        compute_range(nbits) do lo, hi
             API.LLVMExtraLazyValueInfoGetConstantRange(lvi, v, at, undef_allowed, lo,
                                                        hi) |> Bool
         end
     elseif from !== nothing && to !== nothing
         undef_allowed &&
             throw(ArgumentError("`undef_allowed` is not supported for ranges on an edge"))
-        compute_range(Val(nwords(nbits)), nbits) do lo, hi
+        compute_range(nbits) do lo, hi
             API.LLVMExtraLazyValueInfoGetConstantRangeOnEdge(lvi, v, from, to,
                                                              something(at, C_NULL), lo,
                                                              hi) |> Bool
@@ -855,7 +855,7 @@ end
 
 function ConstantRange(lvi::LazyValueInfo, use::Use; undef_allowed::Bool=false)
     nbits = checked_integer_width(use.value)
-    compute_range(Val(nwords(nbits)), nbits) do lo, hi
+    compute_range(nbits) do lo, hi
         API.LLVMExtraLazyValueInfoGetConstantRangeAtUse(lvi, use, undef_allowed, lo,
                                                         hi) |> Bool
     end
@@ -1371,7 +1371,7 @@ function ConstantRange(se::ScalarEvolution, s::SCEV; signed::Bool=false)
     s isa SCEVCouldNotCompute &&
         throw(ArgumentError("A could-not-compute expression has no range"))
     nbits = API.LLVMExtraScalarEvolutionGetRange(se, s, signed, C_NULL, C_NULL)
-    compute_range(Val(nwords(nbits)), nbits) do lo, hi
+    compute_range(nbits) do lo, hi
         API.LLVMExtraScalarEvolutionGetRange(se, s, signed, lo, hi)
     end
 end

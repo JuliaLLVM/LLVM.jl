@@ -145,6 +145,22 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
                 ((builder, f, vals, types, what) ->
                     LLVM.Interop.emit_return!(builder, f, vals[1], vals[2], types[1], what),
                  (IRBuilder, LLVM.Function, Vector{Any}, Vector{LLVMType}, String)),
+            "read-only property" => ((vals, x) -> vals[1].context = x, (Values, Bool)),
+            "remap_instructions!" =>
+                ((f, vmap, types) ->
+                    LLVM.remap_instructions!(f, vmap; identity_md=types[1]),
+                 (LLVM.Function, LLVM.ValueMap, Vector{DataType})),
+            "alignment_assumption!" =>
+                ((builder, vals, align) ->
+                    LLVM.alignment_assumption!(builder, vals[1], align),
+                 (IRBuilder, Values, Int)),
+            "loop analyses" => (results -> results[LLVM.MemorySSA],
+                                (LLVM.LoopAnalysisResults,)),
+            "set_loop_preserved!" =>
+                ((ref, preserved, results) ->
+                    LLVM.set_loop_preserved!(ref, preserved, results),
+                 (LLVM.API.LLVMPreservedAnalysesRef, LLVM.PreservedAnalyses,
+                  LLVM.LoopAnalysisResults)),
         ]
         function isvalid_code((f, types))
             mi = only(Base.specializations(only(methods(f, types))))

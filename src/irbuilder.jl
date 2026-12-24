@@ -612,7 +612,7 @@ function alignment_assumption!(builder::IRBuilder, ptr::Value, align::Integer)
         min(32, bit_size(datalayout(parent(f)), ptrtyp))
     end
     (ispow2(align) && trailing_zeros(align) < bits) ||
-        throw(ArgumentError("The alignment must be a power of 2 that fits in $bits bits, got $align"))
+        throw(ArgumentError(lazy"The alignment must be a power of 2 that fits in $bits bits, got $align"))
     Instruction(API.LLVMExtraBuildAlignmentAssumption(builder, ptr, align))
 end
 

@@ -560,7 +560,7 @@ Base.show(io::IO, am::FunctionAnalysisManager) =
 
 # the analyses that can be queried, preserved and invalidated: the type of their result,
 # and how to wrap a pointer to that result
-analysis_id(T::Type) = throw(ArgumentError("$T is not a supported function analysis"))
+analysis_id(T::Type) = throw(ArgumentError(lazy"$T is not a supported function analysis"))
 analysis_id(::Type{DomTree}) = API.LLVMExtraDominatorTreeAnalysis
 analysis_id(::Type{PostDomTree}) = API.LLVMExtraPostDominatorTreeAnalysis
 analysis_id(::Type{AssumptionCache}) = API.LLVMExtraAssumptionAnalysis
@@ -638,7 +638,7 @@ end
 
 # module analyses are not supported yet; reserve the syntax for them
 Base.getindex(am::ModuleAnalysisManager, T::Type) =
-    throw(ArgumentError("$T is not a supported module analysis"))
+    throw(ArgumentError(lazy"$T is not a supported module analysis"))
 
 """
     LPMUpdater
@@ -690,7 +690,7 @@ Base.unsafe_convert(::Type{API.LLVMLoopStandardAnalysisResultsRef},
 Base.show(io::IO, ar::LoopAnalysisResults) = print(io, "LoopAnalysisResults()")
 
 loop_analysis_id(T::Type) =
-    throw(ArgumentError("$T is not an analysis that the loop pass manager provides"))
+    throw(ArgumentError(lazy"$T is not an analysis that the loop pass manager provides"))
 loop_analysis_id(::Type{DomTree}) = API.LLVMExtraLoopDominatorTree
 loop_analysis_id(::Type{LoopInfo}) = API.LLVMExtraLoopLoopInfo
 loop_analysis_id(::Type{ScalarEvolution}) = API.LLVMExtraLoopScalarEvolution
@@ -706,7 +706,7 @@ end
 function Base.getindex(ar::LoopAnalysisResults, T::Type)
     result = get(ar, T, nothing)
     result === nothing &&
-        throw(ArgumentError("$T is not available; MemorySSA requires a loop-mssa pipeline"))
+        throw(ArgumentError(lazy"$T is not available; MemorySSA requires a loop-mssa pipeline"))
     return result
 end
 
@@ -885,7 +885,7 @@ function set_loop_preserved!(ref::API.LLVMPreservedAnalysesRef, preserved,
         throw(ArgumentError("FunctionAnalyses cannot be preserved by a loop pass"))
     for T in pa.analyses
         T === MemorySSA ||
-            throw(ArgumentError("A loop pass cannot preserve $T on its own; use LoopAnalyses"))
+            throw(ArgumentError(lazy"A loop pass cannot preserve $T on its own; use LoopAnalyses"))
     end
     mssa = MemorySSA in pa.analyses
     # the loop pass manager reports a fatal error otherwise

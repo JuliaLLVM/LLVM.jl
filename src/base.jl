@@ -487,7 +487,7 @@ macro property(T, name, args...)
             :(property_available(x, $since, $until) || property_error(x, $sym))
     setter_method = if setter === nothing
         :(setprop!(x::$T, ::Val{$sym}, v) =
-            ($check; error("property `", $sym, "` of ", typeof(x), " is read-only")))
+            ($check; error(LazyString("property `", $sym, "` of ", typeof(x), " is read-only"))))
     elseif Meta.isexpr(setter, :->)
         x, v = setter.args[1].args
         vname = Meta.isexpr(v, :(::)) ? v.args[1] : v

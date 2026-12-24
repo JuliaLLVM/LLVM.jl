@@ -211,4 +211,46 @@ end
     @test sprint(show, KnownBits(8, 0xf0, 0x01)) == "KnownBits(8, 0xf0, 0x1)"
 end
 
+if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
+@testset "range constructor invalidations" begin
+    (; out, err, success) = execute_code(raw"""
+        using LLVM: ConstantRange, KnownBits, cast_op
+        functions = [
+            "ConstantRange(nbits, lo, hi)" =>
+                ((n, lo, hi) -> ConstantRange(n, lo, hi), (Int, Int, Int)),
+            "ConstantRange(nbits, val)" =>
+                ((n, v) -> ConstantRange(n, v), (Int, Int)),
+            "ConstantRange(nbits; empty)" =>
+                ((n, e) -> ConstantRange(n; empty=e), (Int, Bool)),
+            "cast_op" =>
+                ((op, r, n) -> cast_op(op, r, n), (LLVM.API.LLVMOpcode, ConstantRange{1}, Int)),
+            "KnownBits(nbits, zero, one)" =>
+                ((n, z, o) -> KnownBits(n, z, o), (Int, Int, Int)),
+        ]
+        function isvalid_code((f, types))
+            mi = only(Base.specializations(only(methods(f, types))))
+            isdefined(mi, :cache) || return false
+            code = mi.cache
+            while code.max_world != typemax(UInt)
+                isdefined(code, :next) || return false
+                code = code.next
+            end
+            return true
+        end
+        for (name, (f, types)) in functions
+            precompile(f, types) && isvalid_code((f, types)) || error("$name does not compile")
+        end
+
+        struct Foo <: Real end
+        Base.:(>=)(::Foo, ::Integer) = false
+
+        for (name, function_and_types) in functions
+            isvalid_code(function_and_types) || println(name)
+        end""")
+    @test success
+    success || println(stderr, err)
+    @test out == ""
+end
+end
+
 end

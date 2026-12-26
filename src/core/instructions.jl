@@ -141,7 +141,7 @@ end
     kind = API.LLVMExtraGetGlobalReference(ref, gv, bb)
     kind == API.LLVMExtraDSOLocalEquivalentReference && return DSOLocalEquivalent
     kind == API.LLVMExtraNoCFIValueReference && return NoCFIValue
-    error("Unknown type opcode $opcode")
+    error(lazy"Unknown type opcode $opcode")
 end
 Base.@nospecializeinfer function register(@nospecialize(T::Type{<:Instruction}),
                                           opcode::API.LLVMOpcode)

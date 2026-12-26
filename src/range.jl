@@ -340,8 +340,11 @@ function check_same_width(a::ConstantRange, b::ConstantRange)
     return
 end
 
-words_pointer(ref::Ref{<:Words}) =
-    Ptr{UInt64}(Base.unsafe_convert(Ptr{eltype(ref)}, ref))
+# `Words{N}` is an isbits tuple, so a `RefValue{Words{N}}` always stores it inline; avoid
+# `Base.unsafe_convert` so packages extending `unsafe_convert` for `RefValue` don't
+# invalidate range metadata and conversion helpers
+words_pointer(ref::Base.RefValue{Words{N}}) where {N} =
+    Ptr{UInt64}(pointer_from_objref(ref))
 
 """
     intersect_with(a::ConstantRange, b::ConstantRange; prefer=:smallest)

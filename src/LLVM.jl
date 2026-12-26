@@ -175,8 +175,8 @@ wrapper_mapexpr(ex) = inline_wrapper(backfill_enum_members(ex))
     end
 end
 @noinline function throw_unavailable(lib, name, since, until)
-    supported = until === nothing ? "$since and later" : "$since to $(until-1)"
-    error("$name is not available on LLVM $(lib.version.major) (only on LLVM $supported)")
+    supported = until === nothing ? lazy"$since and later" : lazy"$since to $(until-1)"
+    error(lazy"$name is not available on LLVM $(lib.version.major) (only on LLVM $supported)")
 end
 
 # translation tables of an enum for a version of LLVM, generated for enums with members that
@@ -195,7 +195,7 @@ abi_tables(::Type, major::Integer) = nothing
     return T(raw)
 end
 @noinline throw_unavailable(lib, x) =
-    throw(ArgumentError("$x is not available on LLVM $(lib.version)"))
+    throw(ArgumentError(lazy"$x is not available on LLVM $(lib.version)"))
 
 @inline function from_abi(lib::Library, ::Type{T}, x::T) where {T}
     tables = abi_tables(T, lib.version.major)

@@ -77,7 +77,7 @@ const value_kinds = Vector{Type}(fill(Nothing, typemax(API.LLVMValueKind)+1))
 function identify(::Type{Value}, ref::API.LLVMValueRef)
     kind = API.LLVMGetValueKind(ref)
     typ = @inbounds value_kinds[kind+1]
-    typ === Nothing && error("Unknown value kind $kind")
+    typ === Nothing && error(lazy"Unknown value kind $kind")
     return typ
 end
 Base.@nospecializeinfer function register(@nospecialize(T::Type{<:Value}),

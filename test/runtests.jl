@@ -128,9 +128,29 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
                           (Vector{LLVMType}, Vector{Any}))
         attribute_value = (attrs -> attrs[1].value, (Vector{LLVM.Attribute},))
         metadata_range = (mds -> LLVM.ConstantRange(mds[1]), (Vector{LLVM.MDNode},))
+        range_mdnode = (ranges -> LLVM.MDNode(ranges[1]), (Vector{LLVM.ConstantRange},))
+        add_pass = ((pb, passes) -> LLVM.add!(pb, passes[1]), (LLVM.PassBuilder, Vector{Any}))
+        write_functions = [
+            "identify value" => (ref -> LLVM.identify(LLVM.Value, ref), (LLVM.API.LLVMValueRef,)),
+            "identify type" => (ref -> LLVM.identify(LLVM.LLVMType, ref), (LLVM.API.LLVMTypeRef,)),
+            "identify metadata" =>
+                (ref -> LLVM.identify(LLVM.Metadata, ref), (LLVM.API.LLVMMetadataRef,)),
+            "identify instruction" =>
+                (ref -> LLVM.identify(LLVM.Instruction, ref), (LLVM.API.LLVMValueRef,)),
+            "created_instruction" =>
+                ((ref, ops) -> LLVM.created_instruction(ref, "add", ops),
+                 (LLVM.API.LLVMValueRef, Vector{LLVM.Value})),
+            "to_abi" =>
+                ((lib, x) -> LLVM.API.to_abi(lib, LLVM.API.LLVMCallConv, x),
+                 (LLVM.Library, UInt32)),
+            "show enum" => ((io, x) -> show(io, x), (IOBuffer, LLVM.API.LLVMValueKind)),
+        ]
         functions = [
             "attribute value" => attribute_value,
             "metadata range" => metadata_range,
+            "range MDNode" => range_mdnode,
+            "add! pass" => add_pass,
+            write_functions...,
             "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
             "wrapper" => (mod -> LLVM.triple(mod), (LLVM.Module,)),
             "conversion" => (T -> convert(LLVMType, T), (DataType,)),
@@ -192,6 +212,20 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         for (name, function_and_types) in functions
             isvalid_code(function_and_types) || println(name)
         end
+
+        struct FakeIO <: IO end
+        Base.write(::FakeIO, ::Union{String,SubString{String}}) = 0
+        Base.print(::FakeIO, ::String) = nothing
+        for (name, function_and_types) in write_functions
+            isvalid_code(function_and_types) || println("$name after write")
+        end
+
+        Base.convert(::Type{String}, ::Foo) = ""
+        isvalid_code(add_pass) || println("add! pass after convert(String, ...)")
+
+        struct FakeStatic{T} end
+        Base.unsafe_convert(::Type{Ptr{T}}, ::Base.RefValue{FakeStatic{T}}) where {T} = Ptr{T}(0)
+        isvalid_code(range_mdnode) || println("range MDNode after unsafe_convert")
 
         Base.:(>=)(::Foo, ::Integer) = false
         isvalid_code(attribute_value) || println("attribute value after >=")

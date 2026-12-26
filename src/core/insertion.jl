@@ -332,9 +332,11 @@ end
 ## creating instructions without a builder
 
 # the instruction that LLVMExtra created, or NULL if the operands were invalid
+@noinline function throw_invalid_operands(what::String, operands)
+    throw(ArgumentError("Invalid operands for $what: " * join(map(string, operands), ", ")))
+end
 function created_instruction(ref::API.LLVMValueRef, what::String, operands)
-    ref == C_NULL &&
-        throw(ArgumentError("Invalid operands for $what: " * join(map(string, operands), ", ")))
+    ref == C_NULL && Base.inferencebarrier(throw_invalid_operands)(what, operands)
     return Instruction(ref)
 end
 

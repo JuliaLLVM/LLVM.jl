@@ -210,9 +210,12 @@ end
 @noinline function show_enum(@nospecialize(io::IO), scope::Symbol,
                              display_names::Dict{Int64,Symbol}, val::Int64)
     name = get(display_names, val, nothing)
-    # format to a `String` first: printing an integer to an abstract `IO` is invalidated easily
+    # format to a `String` first and hide `print` from inference: printing to an abstract
+    # `IO` goes through `write(::IO, ::Union{String,SubString{String}})`, which packages
+    # extend for custom `IO` subtypes
     str = name === nothing ? "LLVM.$scope.T($val)" : "LLVM.$scope.$name"
-    print(io, str)
+    Base.inferencebarrier(print)(io, str)
+    return
 end
 Base.show(io::IO, ::MIME"text/plain", x::ScopedEnum) = show(io, x)
 Base.print(io::IO, x::ScopedEnum) = show(io, x)

@@ -24,7 +24,7 @@ before they can be used.
 See also: [`register!`](@ref)
 """
 function add!(pm::AbstractPassManager, pass)
-    push!(pm.passes, string(pass))
+    push!(pm.passes, api_string(string(pass)))
     return pm
 end
 

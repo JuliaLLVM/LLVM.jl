@@ -179,6 +179,19 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
                              fence!(builder, LLVM.AtomicOrdering.SequentiallyConsistent; scope),
                          (IRBuilder, String)),
         ]
+        # the bodies of LLVM.jl's `@llvmgenerated` functions, which are anonymous functions
+        # that take the builder, the static parameters and the arguments
+        body_types = (IRBuilder, Vector{Any}, Vector{Any})
+        bodies = []
+        for name in names(LLVM.Interop; all=true)
+            startswith(string(name), "#") && isdefined(LLVM.Interop, name) || continue
+            T = getfield(LLVM.Interop, name)
+            T isa DataType && T <: Base.Function && isdefined(T, :instance) || continue
+            any(m -> m.sig === Tuple{T, Any, Any, Any}, methods(T.instance)) || continue
+            push!(bodies, "generated function body $name" => (T.instance, body_types))
+        end
+        length(bodies) >= 4 || error("could not find the bodies of generated functions")
+        append!(functions, bodies)
         # the number of words in a range depends on the bit width, which isn't known either
         range_functions = [
             "attribute value" => attribute_value,
@@ -227,12 +240,17 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             end
         end
 
+        check_functions("materialize")
+
         struct Foo end
         Base.show(io::IO, ::Type{Foo}) = print(io, "Foo")
         check_functions("show")
 
         Base.convert(::Type{String}, ::Foo) = ""
         check_functions("convert")
+
+        Base.:(!=)(::Foo, ::Integer) = true
+        check_functions("!=")
 
         # like the method that StaticArrays.jl defines
         struct FakeArray{S,T} end
@@ -250,6 +268,7 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         check_functions("write")
 
         Base.:(>=)(::Foo, ::Integer) = false
+        check_functions(">=")
         check_functions(">=", range_functions)
 
         Base.unsafe_convert(::Type{UInt32}, ::Foo) = UInt32(0)

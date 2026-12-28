@@ -132,31 +132,45 @@ end
 unsigned_type(::ConstantRange{N}) where {N} = unsigned_type(N)
 signed_type(::ConstantRange{N}) where {N} = signed_type(N)
 
+# specialize common widths, and hide the call for wider ranges from inference: `ntuple` with
+# an unknown length makes the caller prone to invalidation by new `>=` methods
+function with_nwords(f::F, nbits::Integer) where {F}
+    N = nwords(nbits)
+    N == 1 && return f(Val(1))
+    N == 2 && return f(Val(2))
+    return Base.inferencebarrier(f)(Val(N))
+end
+
 function ConstantRange(nbits::Integer, lower::Integer, upper::Integer)
     nbits = check_nbits(nbits)
-    N = nwords(nbits)
-    lo = checked_words(Val(N), nbits, lower, "Lower bound")
-    hi = checked_words(Val(N), nbits, upper, "Upper bound")
-    if lo == hi
-        max = to_words(Val(N), big(1) << nbits - 1)
-        lo == to_words(Val(N), 0) || lo == max ||
-            throw(ArgumentError("The bounds of a range can only be equal to denote the empty range (0, 0) or the full range (the maximum value)"))
-    end
-    return unsafe_range(nbits, lo, hi)
+    return with_nwords(nbits) do V
+        lo = checked_words(V, nbits, lower, "Lower bound")
+        hi = checked_words(V, nbits, upper, "Upper bound")
+        if lo == hi
+            max = to_words(V, big(1) << nbits - 1)
+            lo == to_words(V, 0) || lo == max ||
+                throw(ArgumentError("The bounds of a range can only be equal to denote the empty range (0, 0) or the full range (the maximum value)"))
+        end
+        unsafe_range(nbits, lo, hi)
+    end::ConstantRange
 end
 
 function ConstantRange(nbits::Integer, value::Integer)
     nbits = check_nbits(nbits)
-    N = nwords(nbits)
-    lo = checked_words(Val(N), nbits, value, "Value")
-    hi = to_words(Val(N), (big(from_words(unsigned_type(N), lo)) + 1) % (big(1) << nbits))
-    return unsafe_range(nbits, lo, hi)
+    return with_nwords(nbits) do V
+        lo = checked_words(V, nbits, value, "Value")
+        x = from_words(unsigned_type(length(lo)), lo)
+        hi = to_words(V, (big(x) + 1) % (big(1) << nbits))
+        unsafe_range(nbits, lo, hi)
+    end::ConstantRange
 end
 
 function ConstantRange(nbits::Integer; empty::Bool=false)
     nbits = check_nbits(nbits)
-    bound = to_words(Val(nwords(nbits)), empty ? 0 : big(1) << nbits - 1)
-    return unsafe_range(nbits, bound, bound)
+    return with_nwords(nbits) do V
+        bound = to_words(V, empty ? 0 : big(1) << nbits - 1)
+        unsafe_range(nbits, bound, bound)
+    end::ConstantRange
 end
 
 bitwidth(r::ConstantRange) = Int(getfield(r, :nbits))
@@ -319,14 +333,8 @@ function compute_range(f::F, ::Val{M}, nbits::Integer, a::ConstantRange{N},
     success === false && return nothing
     return unsafe_range(nbits, buf[][5], buf[][6])
 end
-# specialize common widths, and hide the call for wider ranges from inference: `ntuple` with an
-# unknown length makes the caller prone to invalidation by new `>=` methods
-function compute_range(f::F, nbits::Integer) where {F}
-    N = nwords(nbits)
-    N == 1 && return compute_range(f, Val(1), nbits)
-    N == 2 && return compute_range(f, Val(2), nbits)
-    return Base.inferencebarrier(compute_range)(f, Val(N), nbits)::Union{Nothing,ConstantRange}
-end
+compute_range(f::F, nbits::Integer) where {F} =
+    with_nwords(V -> compute_range(f, V, nbits), nbits)::Union{Nothing,ConstantRange}
 compute_range(f, nbits::Integer, a::ConstantRange{N}) where {N} =
     compute_range(f, Val(N), nbits, a)
 compute_range(f, nbits::Integer, a::ConstantRange{N}, b::ConstantRange{N}) where {N} =
@@ -417,10 +425,12 @@ a smaller one.
 """
 function cast_op(opcode::API.LLVMOpcode, r::ConstantRange, nbits::Integer)
     nbits = check_nbits(nbits)
-    result = compute_range(Val(nwords(nbits)), nbits, r) do rlo, rhi, lo, hi
-        API.LLVMExtraConstantRangeCastOp(opcode, bitwidth(r), rlo, rhi, nbits, lo,
-                                         hi) |> Bool
-    end
+    result = with_nwords(nbits) do V
+        compute_range(V, nbits, r) do rlo, rhi, lo, hi
+            API.LLVMExtraConstantRangeCastOp(opcode, bitwidth(r), rlo, rhi, nbits, lo,
+                                             hi) |> Bool
+        end
+    end::Union{Nothing,ConstantRange}
     result === nothing &&
         throw(ArgumentError("Invalid bit width $nbits for a $opcode of a $(bitwidth(r))-bit range"))
     return result
@@ -487,8 +497,9 @@ function KnownBits(nbits::Integer, zero::Integer, one::Integer)
         throw(ArgumentError("The masks of known bits must be unsigned $nbits-bit integers"))
     zero & one == 0 ||
         throw(ArgumentError("Bits cannot be known to be both zero and one"))
-    N = nwords(nbits)
-    return unsafe_known_bits(nbits, to_words(Val(N), zero), to_words(Val(N), one))
+    return with_nwords(nbits) do V
+        unsafe_known_bits(nbits, to_words(V, zero), to_words(V, one))
+    end::KnownBits
 end
 
 bitwidth(kb::KnownBits) = Int(getfield(kb, :nbits))

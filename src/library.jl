@@ -135,6 +135,9 @@ end
 # of the arguments that remember one (e.g., contexts and modules), or the current library if
 # there are none. both methods check that all such arguments belong to the library called.
 #
+# the library can also be a ternary, e.g., `lib.version.major >= 20 ? libllvm : libLLVMExtra`.
+# that keeps a single `ccall` in the wrapper, which needs to be small enough to inline.
+#
 # spelling a call `gcsafe_ccall` lets the GC run on other threads during it. this is for
 # functions that take long, and only valid if the callbacks that LLVM calls meanwhile do not
 # switch tasks: the GC state belongs to the thread, and is restored on the one that made the
@@ -166,11 +169,9 @@ function rewrite_ccalls(ex, fname)
     ex isa Expr || return ex
     if Meta.isexpr(ex, :call) && ex.args[1] in (:ccall, :gcsafe_ccall)
         target = ex.args[2]
-        if !(Meta.isexpr(target, :tuple) && length(target.args) == 2 &&
-             target.args[1] isa QuoteNode && target.args[2] in (:libllvm, :libLLVMExtra))
+        Meta.isexpr(target, :tuple, 2) && target.args[1] isa QuoteNode ||
             error("unsupported ccall target in $fname: $target")
-        end
-        slot = function_slot(target.args[1].value, target.args[2] === :libLLVMExtra)
+        slot = target_slot(target.args[1].value, target.args[2], fname)
         rettyp, argtyps, args... = map(arg -> rewrite_ccalls(arg, fname), ex.args[3:end])
         args = map(args, argtyps.args) do arg, typ
             typ === :Cstring ? :($(GlobalRef(LLVM, :api_cstring_arg))($arg)) : arg
@@ -181,6 +182,14 @@ function rewrite_ccalls(ex, fname)
             gcsafe_ccall(ptr, rettyp, argtyps.args, args)
     end
     return Expr(ex.head, map(arg -> rewrite_ccalls(arg, fname), ex.args)...)
+end
+
+function target_slot(name::Symbol, library, fname)
+    library === :libllvm && return function_slot(name, false)
+    library === :libLLVMExtra && return function_slot(name, true)
+    Meta.isexpr(library, :if, 3) || error("unsupported ccall library in $fname: $library")
+    cond, a, b = library.args
+    return Expr(:if, cond, target_slot(name, a, fname), target_slot(name, b, fname))
 end
 
 # the expression for a call that the GC can run during

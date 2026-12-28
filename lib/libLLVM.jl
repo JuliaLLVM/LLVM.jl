@@ -1119,11 +1119,7 @@ Return the major, minor, and patch version of LLVM
 The version components are returned via the function's three output parameters or skipped if a NULL pointer was supplied.
 """
 @llvmapi function LLVMGetVersion(lib::Library, Major, Minor, Patch)
-    if lib.version.major >= 16
-        ccall((:LLVMGetVersion, libllvm), Cvoid, (Ptr{Cuint}, Ptr{Cuint}, Ptr{Cuint}), Major, Minor, Patch)
-    else
-        ccall((:LLVMGetVersion, libLLVMExtra), Cvoid, (Ptr{Cuint}, Ptr{Cuint}, Ptr{Cuint}), Major, Minor, Patch)
-    end
+    ccall((:LLVMGetVersion, lib.version.major >= 16 ? libllvm : libLLVMExtra), Cvoid, (Ptr{Cuint}, Ptr{Cuint}, Ptr{Cuint}), Major, Minor, Patch)
 end
 
 @llvmapi function LLVMCreateMessage(lib::Library, Message)
@@ -1302,11 +1298,7 @@ end
 Maps a synchronization scope name to a ID unique within this context.
 """
 @llvmapi function LLVMGetSyncScopeID(lib::Library, C, Name, SLen)
-    if lib.version.major >= 20
-        ccall((:LLVMGetSyncScopeID, libllvm), Cuint, (LLVMContextRef, Cstring, Csize_t), C, Name, SLen)
-    else
-        ccall((:LLVMGetSyncScopeID, libLLVMExtra), Cuint, (LLVMContextRef, Cstring, Csize_t), C, Name, SLen)
-    end
+    ccall((:LLVMGetSyncScopeID, lib.version.major >= 20 ? libllvm : libLLVMExtra), Cuint, (LLVMContextRef, Cstring, Csize_t), C, Name, SLen)
 end
 
 """
@@ -3019,11 +3011,7 @@ llvm::TargetExtType::getName()
 """
 @llvmapi function LLVMGetTargetExtTypeName(lib::Library, TargetExtTy)
     check_available(lib, :LLVMGetTargetExtTypeName, 16)
-    if lib.version.major >= 19
-        ccall((:LLVMGetTargetExtTypeName, libllvm), Cstring, (LLVMTypeRef,), TargetExtTy)
-    else
-        ccall((:LLVMGetTargetExtTypeName, libLLVMExtra), Cstring, (LLVMTypeRef,), TargetExtTy)
-    end
+    ccall((:LLVMGetTargetExtTypeName, lib.version.major >= 19 ? libllvm : libLLVMExtra), Cstring, (LLVMTypeRef,), TargetExtTy)
 end
 
 """
@@ -3036,11 +3024,7 @@ llvm::TargetExtType::getNumTypeParameters()
 """
 @llvmapi function LLVMGetTargetExtTypeNumTypeParams(lib::Library, TargetExtTy)
     check_available(lib, :LLVMGetTargetExtTypeNumTypeParams, 16)
-    if lib.version.major >= 19
-        ccall((:LLVMGetTargetExtTypeNumTypeParams, libllvm), Cuint, (LLVMTypeRef,), TargetExtTy)
-    else
-        ccall((:LLVMGetTargetExtTypeNumTypeParams, libLLVMExtra), Cuint, (LLVMTypeRef,), TargetExtTy)
-    end
+    ccall((:LLVMGetTargetExtTypeNumTypeParams, lib.version.major >= 19 ? libllvm : libLLVMExtra), Cuint, (LLVMTypeRef,), TargetExtTy)
 end
 
 """
@@ -3053,11 +3037,7 @@ llvm::TargetExtType::getTypeParameter()
 """
 @llvmapi function LLVMGetTargetExtTypeTypeParam(lib::Library, TargetExtTy, Idx)
     check_available(lib, :LLVMGetTargetExtTypeTypeParam, 16)
-    if lib.version.major >= 19
-        ccall((:LLVMGetTargetExtTypeTypeParam, libllvm), LLVMTypeRef, (LLVMTypeRef, Cuint), TargetExtTy, Idx)
-    else
-        ccall((:LLVMGetTargetExtTypeTypeParam, libLLVMExtra), LLVMTypeRef, (LLVMTypeRef, Cuint), TargetExtTy, Idx)
-    end
+    ccall((:LLVMGetTargetExtTypeTypeParam, lib.version.major >= 19 ? libllvm : libLLVMExtra), LLVMTypeRef, (LLVMTypeRef, Cuint), TargetExtTy, Idx)
 end
 
 """
@@ -3070,11 +3050,7 @@ llvm::TargetExtType::getNumIntParameters()
 """
 @llvmapi function LLVMGetTargetExtTypeNumIntParams(lib::Library, TargetExtTy)
     check_available(lib, :LLVMGetTargetExtTypeNumIntParams, 16)
-    if lib.version.major >= 19
-        ccall((:LLVMGetTargetExtTypeNumIntParams, libllvm), Cuint, (LLVMTypeRef,), TargetExtTy)
-    else
-        ccall((:LLVMGetTargetExtTypeNumIntParams, libLLVMExtra), Cuint, (LLVMTypeRef,), TargetExtTy)
-    end
+    ccall((:LLVMGetTargetExtTypeNumIntParams, lib.version.major >= 19 ? libllvm : libLLVMExtra), Cuint, (LLVMTypeRef,), TargetExtTy)
 end
 
 """
@@ -3087,11 +3063,7 @@ llvm::TargetExtType::getIntParameter()
 """
 @llvmapi function LLVMGetTargetExtTypeIntParam(lib::Library, TargetExtTy, Idx)
     check_available(lib, :LLVMGetTargetExtTypeIntParam, 16)
-    if lib.version.major >= 19
-        ccall((:LLVMGetTargetExtTypeIntParam, libllvm), Cuint, (LLVMTypeRef, Cuint), TargetExtTy, Idx)
-    else
-        ccall((:LLVMGetTargetExtTypeIntParam, libLLVMExtra), Cuint, (LLVMTypeRef, Cuint), TargetExtTy, Idx)
-    end
+    ccall((:LLVMGetTargetExtTypeIntParam, lib.version.major >= 19 ? libllvm : libLLVMExtra), Cuint, (LLVMTypeRef, Cuint), TargetExtTy, Idx)
 end
 
 """
@@ -3175,11 +3147,7 @@ Obtain the context to which this value is associated.
 llvm::Value::getContext()
 """
 @llvmapi function LLVMGetValueContext(lib::Library, Val)
-    if lib.version.major >= 20
-        ccall((:LLVMGetValueContext, libllvm), LLVMContextRef, (LLVMValueRef,), Val)
-    else
-        ccall((:LLVMGetValueContext, libLLVMExtra), LLVMContextRef, (LLVMValueRef,), Val)
-    end
+    ccall((:LLVMGetValueContext, lib.version.major >= 20 ? libllvm : libLLVMExtra), LLVMContextRef, (LLVMValueRef,), Val)
 end
 
 """
@@ -3956,11 +3924,7 @@ end
 Obtain a constant for a floating point value from array of 64 bit values. The length of the array N must be ceildiv(bits, 64), where bits is the scalar size in bits of the floating-point type.
 """
 @llvmapi function LLVMConstFPFromBits(lib::Library, Ty, N)
-    if lib.version.major >= 22
-        ccall((:LLVMConstFPFromBits, libllvm), LLVMValueRef, (LLVMTypeRef, Ptr{UInt64}), Ty, N)
-    else
-        ccall((:LLVMConstFPFromBits, libLLVMExtra), LLVMValueRef, (LLVMTypeRef, Ptr{UInt64}), Ty, N)
-    end
+    ccall((:LLVMConstFPFromBits, lib.version.major >= 22 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMTypeRef, Ptr{UInt64}), Ty, N)
 end
 
 """
@@ -4173,11 +4137,7 @@ ElementTy must be one of i8, i16, i32, i64, half, bfloat, float, or double. Data
 llvm::ConstantDataArray::getRaw()
 """
 @llvmapi function LLVMConstDataArray(lib::Library, ElementTy, Data, SizeInBytes)
-    if lib.version.major >= 21
-        ccall((:LLVMConstDataArray, libllvm), LLVMValueRef, (LLVMTypeRef, Ptr{Cvoid}, Csize_t), ElementTy, Data, SizeInBytes)
-    else
-        ccall((:LLVMConstDataArray, libLLVMExtra), LLVMValueRef, (LLVMTypeRef, Ptr{Cvoid}, Csize_t), ElementTy, Data, SizeInBytes)
-    end
+    ccall((:LLVMConstDataArray, lib.version.major >= 21 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMTypeRef, Ptr{Cvoid}, Csize_t), ElementTy, Data, SizeInBytes)
 end
 
 """
@@ -5594,11 +5554,7 @@ Replace an operand at a specific index in a llvm::MDNode value.
 llvm::MDNode::replaceOperandWith()
 """
 @llvmapi function LLVMReplaceMDNodeOperandWith(lib::Library, V, Index, Replacement)
-    if lib.version.major >= 17
-        ccall((:LLVMReplaceMDNodeOperandWith, libllvm), Cvoid, (LLVMValueRef, Cuint, LLVMMetadataRef), V, Index, Replacement)
-    else
-        ccall((:LLVMReplaceMDNodeOperandWith, libLLVMExtra), Cvoid, (LLVMValueRef, Cuint, LLVMMetadataRef), V, Index, Replacement)
-    end
+    ccall((:LLVMReplaceMDNodeOperandWith, lib.version.major >= 17 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, Cuint, LLVMMetadataRef), V, Index, Replacement)
 end
 
 """
@@ -5657,11 +5613,7 @@ Every invocation should be paired with [`LLVMDisposeOperandBundle`](@ref)() or m
 * `NumArgs`: Length of Args
 """
 @llvmapi function LLVMCreateOperandBundle(lib::Library, Tag, TagLen, Args, NumArgs)
-    if lib.version.major >= 18
-        ccall((:LLVMCreateOperandBundle, libllvm), LLVMOperandBundleRef, (Cstring, Csize_t, Ptr{LLVMValueRef}, Cuint), Tag, TagLen, Args, NumArgs)
-    else
-        ccall((:LLVMCreateOperandBundle, libLLVMExtra), LLVMOperandBundleRef, (Cstring, Csize_t, Ptr{LLVMValueRef}, Cuint), Tag, TagLen, Args, NumArgs)
-    end
+    ccall((:LLVMCreateOperandBundle, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMOperandBundleRef, (Cstring, Csize_t, Ptr{LLVMValueRef}, Cuint), Tag, TagLen, Args, NumArgs)
 end
 
 """
@@ -5672,11 +5624,7 @@ Destroy an operand bundle.
 This must be called for every created operand bundle or memory will be leaked.
 """
 @llvmapi function LLVMDisposeOperandBundle(lib::Library, Bundle)
-    if lib.version.major >= 18
-        ccall((:LLVMDisposeOperandBundle, libllvm), Cvoid, (LLVMOperandBundleRef,), Bundle)
-    else
-        ccall((:LLVMDisposeOperandBundle, libLLVMExtra), Cvoid, (LLVMOperandBundleRef,), Bundle)
-    end
+    ccall((:LLVMDisposeOperandBundle, lib.version.major >= 18 ? libllvm : libLLVMExtra), Cvoid, (LLVMOperandBundleRef,), Bundle)
 end
 
 """
@@ -5693,11 +5641,7 @@ The tag name of Bundle.
 OperandBundleDef::getTag()
 """
 @llvmapi function LLVMGetOperandBundleTag(lib::Library, Bundle, Len)
-    if lib.version.major >= 18
-        ccall((:LLVMGetOperandBundleTag, libllvm), Cstring, (LLVMOperandBundleRef, Ptr{Csize_t}), Bundle, Len)
-    else
-        ccall((:LLVMGetOperandBundleTag, libLLVMExtra), Cstring, (LLVMOperandBundleRef, Ptr{Csize_t}), Bundle, Len)
-    end
+    ccall((:LLVMGetOperandBundleTag, lib.version.major >= 18 ? libllvm : libLLVMExtra), Cstring, (LLVMOperandBundleRef, Ptr{Csize_t}), Bundle, Len)
 end
 
 """
@@ -5713,11 +5657,7 @@ The number of operands.
 OperandBundleDef::input\\_size()
 """
 @llvmapi function LLVMGetNumOperandBundleArgs(lib::Library, Bundle)
-    if lib.version.major >= 18
-        ccall((:LLVMGetNumOperandBundleArgs, libllvm), Cuint, (LLVMOperandBundleRef,), Bundle)
-    else
-        ccall((:LLVMGetNumOperandBundleArgs, libLLVMExtra), Cuint, (LLVMOperandBundleRef,), Bundle)
-    end
+    ccall((:LLVMGetNumOperandBundleArgs, lib.version.major >= 18 ? libllvm : libLLVMExtra), Cuint, (LLVMOperandBundleRef,), Bundle)
 end
 
 """
@@ -5732,11 +5672,7 @@ Obtain the operand for an operand bundle at the given index.
 The operand.
 """
 @llvmapi function LLVMGetOperandBundleArgAtIndex(lib::Library, Bundle, Index)
-    if lib.version.major >= 18
-        ccall((:LLVMGetOperandBundleArgAtIndex, libllvm), LLVMValueRef, (LLVMOperandBundleRef, Cuint), Bundle, Index)
-    else
-        ccall((:LLVMGetOperandBundleArgAtIndex, libLLVMExtra), LLVMValueRef, (LLVMOperandBundleRef, Cuint), Bundle, Index)
-    end
+    ccall((:LLVMGetOperandBundleArgAtIndex, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMOperandBundleRef, Cuint), Bundle, Index)
 end
 
 """
@@ -6206,11 +6142,7 @@ llvm::ICmpInst::hasSameSign()
 """
 @llvmapi function LLVMGetICmpSameSign(lib::Library, Inst)
     check_available(lib, :LLVMGetICmpSameSign, 20)
-    if lib.version.major >= 21
-        ccall((:LLVMGetICmpSameSign, libllvm), LLVMBool, (LLVMValueRef,), Inst)
-    else
-        ccall((:LLVMGetICmpSameSign, libLLVMExtra), LLVMBool, (LLVMValueRef,), Inst)
-    end
+    ccall((:LLVMGetICmpSameSign, lib.version.major >= 21 ? libllvm : libLLVMExtra), LLVMBool, (LLVMValueRef,), Inst)
 end
 
 """
@@ -6225,11 +6157,7 @@ llvm::ICmpInst::setSameSign()
 """
 @llvmapi function LLVMSetICmpSameSign(lib::Library, Inst, SameSign)
     check_available(lib, :LLVMSetICmpSameSign, 20)
-    if lib.version.major >= 21
-        ccall((:LLVMSetICmpSameSign, libllvm), Cvoid, (LLVMValueRef, LLVMBool), Inst, SameSign)
-    else
-        ccall((:LLVMSetICmpSameSign, libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), Inst, SameSign)
-    end
+    ccall((:LLVMSetICmpSameSign, lib.version.major >= 21 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), Inst, SameSign)
 end
 
 """
@@ -6312,11 +6240,7 @@ llvm::Instruction::getDbgRecordRange()
 """
 @llvmapi function LLVMGetNextDbgRecord(lib::Library, DbgRecord)
     check_available(lib, :LLVMGetNextDbgRecord, 19)
-    if lib.version.major >= 20
-        ccall((:LLVMGetNextDbgRecord, libllvm), LLVMDbgRecordRef, (LLVMDbgRecordRef,), DbgRecord)
-    else
-        ccall((:LLVMGetNextDbgRecord, libLLVMExtra), LLVMDbgRecordRef, (LLVMDbgRecordRef,), DbgRecord)
-    end
+    ccall((:LLVMGetNextDbgRecord, lib.version.major >= 20 ? libllvm : libLLVMExtra), LLVMDbgRecordRef, (LLVMDbgRecordRef,), DbgRecord)
 end
 
 """
@@ -6342,20 +6266,12 @@ llvm::DbgRecord::getDebugLoc()
 """
 @llvmapi function LLVMDbgRecordGetDebugLoc(lib::Library, Rec)
     check_available(lib, :LLVMDbgRecordGetDebugLoc, 19)
-    if lib.version.major >= 22
-        ccall((:LLVMDbgRecordGetDebugLoc, libllvm), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
-    else
-        ccall((:LLVMDbgRecordGetDebugLoc, libLLVMExtra), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
-    end
+    ccall((:LLVMDbgRecordGetDebugLoc, lib.version.major >= 22 ? libllvm : libLLVMExtra), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
 end
 
 @llvmapi function LLVMDbgRecordGetKind(lib::Library, Rec)
     check_available(lib, :LLVMDbgRecordGetKind, 19)
-    if lib.version.major >= 22
-        ccall((:LLVMDbgRecordGetKind, libllvm), LLVMDbgRecordKind, (LLVMDbgRecordRef,), Rec)
-    else
-        ccall((:LLVMDbgRecordGetKind, libLLVMExtra), LLVMDbgRecordKind, (LLVMDbgRecordRef,), Rec)
-    end
+    ccall((:LLVMDbgRecordGetKind, lib.version.major >= 22 ? libllvm : libLLVMExtra), LLVMDbgRecordKind, (LLVMDbgRecordRef,), Rec)
 end
 
 """
@@ -6368,11 +6284,7 @@ llvm::DbgVariableRecord::getValue()
 """
 @llvmapi function LLVMDbgVariableRecordGetValue(lib::Library, Rec, OpIdx)
     check_available(lib, :LLVMDbgVariableRecordGetValue, 19)
-    if lib.version.major >= 22
-        ccall((:LLVMDbgVariableRecordGetValue, libllvm), LLVMValueRef, (LLVMDbgRecordRef, Cuint), Rec, OpIdx)
-    else
-        ccall((:LLVMDbgVariableRecordGetValue, libLLVMExtra), LLVMValueRef, (LLVMDbgRecordRef, Cuint), Rec, OpIdx)
-    end
+    ccall((:LLVMDbgVariableRecordGetValue, lib.version.major >= 22 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMDbgRecordRef, Cuint), Rec, OpIdx)
 end
 
 """
@@ -6385,11 +6297,7 @@ llvm::DbgVariableRecord::getVariable()
 """
 @llvmapi function LLVMDbgVariableRecordGetVariable(lib::Library, Rec)
     check_available(lib, :LLVMDbgVariableRecordGetVariable, 19)
-    if lib.version.major >= 22
-        ccall((:LLVMDbgVariableRecordGetVariable, libllvm), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
-    else
-        ccall((:LLVMDbgVariableRecordGetVariable, libLLVMExtra), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
-    end
+    ccall((:LLVMDbgVariableRecordGetVariable, lib.version.major >= 22 ? libllvm : libLLVMExtra), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
 end
 
 """
@@ -6402,11 +6310,7 @@ llvm::DbgVariableRecord::getExpression()
 """
 @llvmapi function LLVMDbgVariableRecordGetExpression(lib::Library, Rec)
     check_available(lib, :LLVMDbgVariableRecordGetExpression, 19)
-    if lib.version.major >= 22
-        ccall((:LLVMDbgVariableRecordGetExpression, libllvm), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
-    else
-        ccall((:LLVMDbgVariableRecordGetExpression, libLLVMExtra), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
-    end
+    ccall((:LLVMDbgVariableRecordGetExpression, lib.version.major >= 22 ? libllvm : libLLVMExtra), LLVMMetadataRef, (LLVMDbgRecordRef,), Rec)
 end
 
 """
@@ -6520,11 +6424,7 @@ This only works on llvm::CallInst and llvm::InvokeInst instructions.
 llvm::CallBase::getNumOperandBundles()
 """
 @llvmapi function LLVMGetNumOperandBundles(lib::Library, C)
-    if lib.version.major >= 18
-        ccall((:LLVMGetNumOperandBundles, libllvm), Cuint, (LLVMValueRef,), C)
-    else
-        ccall((:LLVMGetNumOperandBundles, libLLVMExtra), Cuint, (LLVMValueRef,), C)
-    end
+    ccall((:LLVMGetNumOperandBundles, lib.version.major >= 18 ? libllvm : libLLVMExtra), Cuint, (LLVMValueRef,), C)
 end
 
 """
@@ -6535,11 +6435,7 @@ Obtain the operand bundle attached to this instruction at the given index. Use [
 This only works on llvm::CallInst and llvm::InvokeInst instructions.
 """
 @llvmapi function LLVMGetOperandBundleAtIndex(lib::Library, C, Index)
-    if lib.version.major >= 18
-        ccall((:LLVMGetOperandBundleAtIndex, libllvm), LLVMOperandBundleRef, (LLVMValueRef, Cuint), C, Index)
-    else
-        ccall((:LLVMGetOperandBundleAtIndex, libLLVMExtra), LLVMOperandBundleRef, (LLVMValueRef, Cuint), C, Index)
-    end
+    ccall((:LLVMGetOperandBundleAtIndex, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMOperandBundleRef, (LLVMValueRef, Cuint), C, Index)
 end
 
 """
@@ -6579,11 +6475,7 @@ Obtain a tail call kind of the call instruction.
 llvm::CallInst::setTailCallKind()
 """
 @llvmapi function LLVMGetTailCallKind(lib::Library, CallInst)
-    if lib.version.major >= 18
-        ccall((:LLVMGetTailCallKind, libllvm), LLVMTailCallKind, (LLVMValueRef,), CallInst)
-    else
-        ccall((:LLVMGetTailCallKind, libLLVMExtra), LLVMTailCallKind, (LLVMValueRef,), CallInst)
-    end
+    ccall((:LLVMGetTailCallKind, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMTailCallKind, (LLVMValueRef,), CallInst)
 end
 
 """
@@ -6595,11 +6487,7 @@ Set the call kind of the call instruction.
 llvm::CallInst::getTailCallKind()
 """
 @llvmapi function LLVMSetTailCallKind(lib::Library, CallInst, kind)
-    if lib.version.major >= 18
-        ccall((:LLVMSetTailCallKind, libllvm), Cvoid, (LLVMValueRef, LLVMTailCallKind), CallInst, kind)
-    else
-        ccall((:LLVMSetTailCallKind, libLLVMExtra), Cvoid, (LLVMValueRef, LLVMTailCallKind), CallInst, kind)
-    end
+    ccall((:LLVMSetTailCallKind, lib.version.major >= 18 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, LLVMTailCallKind), CallInst, kind)
 end
 
 """
@@ -6797,11 +6685,7 @@ This only works on llvm::SwitchInst instructions.
 llvm::SwitchInst::CaseHandle::getCaseValue()
 """
 @llvmapi function LLVMGetSwitchCaseValue(lib::Library, SwitchInstr, i)
-    if lib.version.major >= 22
-        ccall((:LLVMGetSwitchCaseValue, libllvm), LLVMValueRef, (LLVMValueRef, Cuint), SwitchInstr, i)
-    else
-        ccall((:LLVMGetSwitchCaseValue, libLLVMExtra), LLVMValueRef, (LLVMValueRef, Cuint), SwitchInstr, i)
-    end
+    ccall((:LLVMGetSwitchCaseValue, lib.version.major >= 22 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMValueRef, Cuint), SwitchInstr, i)
 end
 
 """
@@ -6815,11 +6699,7 @@ This only works on llvm::SwitchInst instructions.
 llvm::SwitchInst::CaseHandle::setValue()
 """
 @llvmapi function LLVMSetSwitchCaseValue(lib::Library, SwitchInstr, i, CaseValue)
-    if lib.version.major >= 22
-        ccall((:LLVMSetSwitchCaseValue, libllvm), Cvoid, (LLVMValueRef, Cuint, LLVMValueRef), SwitchInstr, i, CaseValue)
-    else
-        ccall((:LLVMSetSwitchCaseValue, libLLVMExtra), Cvoid, (LLVMValueRef, Cuint, LLVMValueRef), SwitchInstr, i, CaseValue)
-    end
+    ccall((:LLVMSetSwitchCaseValue, lib.version.major >= 22 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, Cuint, LLVMValueRef), SwitchInstr, i, CaseValue)
 end
 
 """
@@ -7106,11 +6986,7 @@ Obtain the context to which this builder is associated.
 llvm::IRBuilder::getContext()
 """
 @llvmapi function LLVMGetBuilderContext(lib::Library, Builder)
-    if lib.version.major >= 20
-        ccall((:LLVMGetBuilderContext, libllvm), LLVMContextRef, (LLVMBuilderRef,), Builder)
-    else
-        ccall((:LLVMGetBuilderContext, libLLVMExtra), LLVMContextRef, (LLVMBuilderRef,), Builder)
-    end
+    ccall((:LLVMGetBuilderContext, lib.version.major >= 20 ? libllvm : libLLVMExtra), LLVMContextRef, (LLVMBuilderRef,), Builder)
 end
 
 """
@@ -7174,11 +7050,7 @@ end
 end
 
 @llvmapi function LLVMBuildInvokeWithOperandBundles(lib::Library, arg1, Ty, Fn, Args, NumArgs, Then, Catch, Bundles, NumBundles, Name)
-    if lib.version.major >= 18
-        ccall((:LLVMBuildInvokeWithOperandBundles, libllvm), LLVMValueRef, (LLVMBuilderRef, LLVMTypeRef, LLVMValueRef, Ptr{LLVMValueRef}, Cuint, LLVMBasicBlockRef, LLVMBasicBlockRef, Ptr{LLVMOperandBundleRef}, Cuint, Cstring), arg1, Ty, Fn, Args, NumArgs, Then, Catch, Bundles, NumBundles, Name)
-    else
-        ccall((:LLVMBuildInvokeWithOperandBundles, libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMTypeRef, LLVMValueRef, Ptr{LLVMValueRef}, Cuint, LLVMBasicBlockRef, LLVMBasicBlockRef, Ptr{LLVMOperandBundleRef}, Cuint, Cstring), arg1, Ty, Fn, Args, NumArgs, Then, Catch, Bundles, NumBundles, Name)
-    end
+    ccall((:LLVMBuildInvokeWithOperandBundles, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMTypeRef, LLVMValueRef, Ptr{LLVMValueRef}, Cuint, LLVMBasicBlockRef, LLVMBasicBlockRef, Ptr{LLVMOperandBundleRef}, Cuint, Cstring), arg1, Ty, Fn, Args, NumArgs, Then, Catch, Bundles, NumBundles, Name)
 end
 
 @llvmapi function LLVMBuildUnreachable(lib::Library, arg1)
@@ -7429,51 +7301,27 @@ end
 end
 
 @llvmapi function LLVMGetNUW(lib::Library, ArithInst)
-    if lib.version.major >= 17
-        ccall((:LLVMGetNUW, libllvm), LLVMBool, (LLVMValueRef,), ArithInst)
-    else
-        ccall((:LLVMGetNUW, libLLVMExtra), LLVMBool, (LLVMValueRef,), ArithInst)
-    end
+    ccall((:LLVMGetNUW, lib.version.major >= 17 ? libllvm : libLLVMExtra), LLVMBool, (LLVMValueRef,), ArithInst)
 end
 
 @llvmapi function LLVMSetNUW(lib::Library, ArithInst, HasNUW)
-    if lib.version.major >= 17
-        ccall((:LLVMSetNUW, libllvm), Cvoid, (LLVMValueRef, LLVMBool), ArithInst, HasNUW)
-    else
-        ccall((:LLVMSetNUW, libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), ArithInst, HasNUW)
-    end
+    ccall((:LLVMSetNUW, lib.version.major >= 17 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), ArithInst, HasNUW)
 end
 
 @llvmapi function LLVMGetNSW(lib::Library, ArithInst)
-    if lib.version.major >= 17
-        ccall((:LLVMGetNSW, libllvm), LLVMBool, (LLVMValueRef,), ArithInst)
-    else
-        ccall((:LLVMGetNSW, libLLVMExtra), LLVMBool, (LLVMValueRef,), ArithInst)
-    end
+    ccall((:LLVMGetNSW, lib.version.major >= 17 ? libllvm : libLLVMExtra), LLVMBool, (LLVMValueRef,), ArithInst)
 end
 
 @llvmapi function LLVMSetNSW(lib::Library, ArithInst, HasNSW)
-    if lib.version.major >= 17
-        ccall((:LLVMSetNSW, libllvm), Cvoid, (LLVMValueRef, LLVMBool), ArithInst, HasNSW)
-    else
-        ccall((:LLVMSetNSW, libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), ArithInst, HasNSW)
-    end
+    ccall((:LLVMSetNSW, lib.version.major >= 17 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), ArithInst, HasNSW)
 end
 
 @llvmapi function LLVMGetExact(lib::Library, DivOrShrInst)
-    if lib.version.major >= 17
-        ccall((:LLVMGetExact, libllvm), LLVMBool, (LLVMValueRef,), DivOrShrInst)
-    else
-        ccall((:LLVMGetExact, libLLVMExtra), LLVMBool, (LLVMValueRef,), DivOrShrInst)
-    end
+    ccall((:LLVMGetExact, lib.version.major >= 17 ? libllvm : libLLVMExtra), LLVMBool, (LLVMValueRef,), DivOrShrInst)
 end
 
 @llvmapi function LLVMSetExact(lib::Library, DivOrShrInst, IsExact)
-    if lib.version.major >= 17
-        ccall((:LLVMSetExact, libllvm), Cvoid, (LLVMValueRef, LLVMBool), DivOrShrInst, IsExact)
-    else
-        ccall((:LLVMSetExact, libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), DivOrShrInst, IsExact)
-    end
+    ccall((:LLVMSetExact, lib.version.major >= 17 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, LLVMBool), DivOrShrInst, IsExact)
 end
 
 """
@@ -7507,11 +7355,7 @@ Only valid on floating point instructions.
 [`LLVMCanValueUseFastMathFlags`](@ref)
 """
 @llvmapi function LLVMGetFastMathFlags(lib::Library, FPMathInst)
-    if lib.version.major >= 18
-        ccall((:LLVMGetFastMathFlags, libllvm), LLVMFastMathFlags, (LLVMValueRef,), FPMathInst)
-    else
-        ccall((:LLVMGetFastMathFlags, libLLVMExtra), LLVMFastMathFlags, (LLVMValueRef,), FPMathInst)
-    end
+    ccall((:LLVMGetFastMathFlags, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMFastMathFlags, (LLVMValueRef,), FPMathInst)
 end
 
 """
@@ -7525,11 +7369,7 @@ Only valid on floating point instructions.
 [`LLVMCanValueUseFastMathFlags`](@ref)
 """
 @llvmapi function LLVMSetFastMathFlags(lib::Library, FPMathInst, FMF)
-    if lib.version.major >= 18
-        ccall((:LLVMSetFastMathFlags, libllvm), Cvoid, (LLVMValueRef, LLVMFastMathFlags), FPMathInst, FMF)
-    else
-        ccall((:LLVMSetFastMathFlags, libLLVMExtra), Cvoid, (LLVMValueRef, LLVMFastMathFlags), FPMathInst, FMF)
-    end
+    ccall((:LLVMSetFastMathFlags, lib.version.major >= 18 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, LLVMFastMathFlags), FPMathInst, FMF)
 end
 
 """
@@ -7540,11 +7380,7 @@ Check if a given value can potentially have fast math flags.
 Will return true for floating point arithmetic instructions, and for select, phi, and call instructions whose type is a floating point type, or a vector or array thereof. See https://llvm.org/docs/LangRef.html#fast-math-flags
 """
 @llvmapi function LLVMCanValueUseFastMathFlags(lib::Library, Inst)
-    if lib.version.major >= 18
-        ccall((:LLVMCanValueUseFastMathFlags, libllvm), LLVMBool, (LLVMValueRef,), Inst)
-    else
-        ccall((:LLVMCanValueUseFastMathFlags, libLLVMExtra), LLVMBool, (LLVMValueRef,), Inst)
-    end
+    ccall((:LLVMCanValueUseFastMathFlags, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMBool, (LLVMValueRef,), Inst)
 end
 
 """
@@ -7836,11 +7672,7 @@ end
 end
 
 @llvmapi function LLVMBuildCallWithOperandBundles(lib::Library, arg1, arg2, Fn, Args, NumArgs, Bundles, NumBundles, Name)
-    if lib.version.major >= 18
-        ccall((:LLVMBuildCallWithOperandBundles, libllvm), LLVMValueRef, (LLVMBuilderRef, LLVMTypeRef, LLVMValueRef, Ptr{LLVMValueRef}, Cuint, Ptr{LLVMOperandBundleRef}, Cuint, Cstring), arg1, arg2, Fn, Args, NumArgs, Bundles, NumBundles, Name)
-    else
-        ccall((:LLVMBuildCallWithOperandBundles, libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMTypeRef, LLVMValueRef, Ptr{LLVMValueRef}, Cuint, Ptr{LLVMOperandBundleRef}, Cuint, Cstring), arg1, arg2, Fn, Args, NumArgs, Bundles, NumBundles, Name)
-    end
+    ccall((:LLVMBuildCallWithOperandBundles, lib.version.major >= 18 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMTypeRef, LLVMValueRef, Ptr{LLVMValueRef}, Cuint, Ptr{LLVMOperandBundleRef}, Cuint, Cstring), arg1, arg2, Fn, Args, NumArgs, Bundles, NumBundles, Name)
 end
 
 @llvmapi function LLVMBuildSelect(lib::Library, arg1, If, Then, Else, Name)
@@ -7897,11 +7729,7 @@ end
 end
 
 @llvmapi function LLVMBuildFenceSyncScope(lib::Library, B, ordering, SSID, Name)
-    if lib.version.major >= 20
-        ccall((:LLVMBuildFenceSyncScope, libllvm), LLVMValueRef, (LLVMBuilderRef, LLVMAtomicOrdering, Cuint, Cstring), B, ordering, SSID, Name)
-    else
-        ccall((:LLVMBuildFenceSyncScope, libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMAtomicOrdering, Cuint, Cstring), B, ordering, SSID, Name)
-    end
+    ccall((:LLVMBuildFenceSyncScope, lib.version.major >= 20 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMAtomicOrdering, Cuint, Cstring), B, ordering, SSID, Name)
 end
 
 @llvmapi function LLVMBuildAtomicRMW(lib::Library, B, op, PTR, Val, ordering, singleThread)
@@ -7909,11 +7737,7 @@ end
 end
 
 @llvmapi function LLVMBuildAtomicRMWSyncScope(lib::Library, B, op, PTR, Val, ordering, SSID)
-    if lib.version.major >= 20
-        ccall((:LLVMBuildAtomicRMWSyncScope, libllvm), LLVMValueRef, (LLVMBuilderRef, LLVMAtomicRMWBinOp, LLVMValueRef, LLVMValueRef, LLVMAtomicOrdering, Cuint), B, to_abi(lib, LLVMAtomicRMWBinOp, op), PTR, Val, ordering, SSID)
-    else
-        ccall((:LLVMBuildAtomicRMWSyncScope, libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMAtomicRMWBinOp, LLVMValueRef, LLVMValueRef, LLVMAtomicOrdering, Cuint), B, to_abi(lib, LLVMAtomicRMWBinOp, op), PTR, Val, ordering, SSID)
-    end
+    ccall((:LLVMBuildAtomicRMWSyncScope, lib.version.major >= 20 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMAtomicRMWBinOp, LLVMValueRef, LLVMValueRef, LLVMAtomicOrdering, Cuint), B, to_abi(lib, LLVMAtomicRMWBinOp, op), PTR, Val, ordering, SSID)
 end
 
 @llvmapi function LLVMBuildAtomicCmpXchg(lib::Library, B, Ptr, Cmp, New, SuccessOrdering, FailureOrdering, SingleThread)
@@ -7921,11 +7745,7 @@ end
 end
 
 @llvmapi function LLVMBuildAtomicCmpXchgSyncScope(lib::Library, B, Ptr, Cmp, New, SuccessOrdering, FailureOrdering, SSID)
-    if lib.version.major >= 20
-        ccall((:LLVMBuildAtomicCmpXchgSyncScope, libllvm), LLVMValueRef, (LLVMBuilderRef, LLVMValueRef, LLVMValueRef, LLVMValueRef, LLVMAtomicOrdering, LLVMAtomicOrdering, Cuint), B, Ptr, Cmp, New, SuccessOrdering, FailureOrdering, SSID)
-    else
-        ccall((:LLVMBuildAtomicCmpXchgSyncScope, libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMValueRef, LLVMValueRef, LLVMValueRef, LLVMAtomicOrdering, LLVMAtomicOrdering, Cuint), B, Ptr, Cmp, New, SuccessOrdering, FailureOrdering, SSID)
-    end
+    ccall((:LLVMBuildAtomicCmpXchgSyncScope, lib.version.major >= 20 ? libllvm : libLLVMExtra), LLVMValueRef, (LLVMBuilderRef, LLVMValueRef, LLVMValueRef, LLVMValueRef, LLVMAtomicOrdering, LLVMAtomicOrdering, Cuint), B, Ptr, Cmp, New, SuccessOrdering, FailureOrdering, SSID)
 end
 
 """
@@ -7973,11 +7793,7 @@ end
 Returns whether an instruction is an atomic instruction, e.g., atomicrmw, cmpxchg, fence, or loads and stores with atomic ordering.
 """
 @llvmapi function LLVMIsAtomic(lib::Library, Inst)
-    if lib.version.major >= 20
-        ccall((:LLVMIsAtomic, libllvm), LLVMBool, (LLVMValueRef,), Inst)
-    else
-        ccall((:LLVMIsAtomic, libLLVMExtra), LLVMBool, (LLVMValueRef,), Inst)
-    end
+    ccall((:LLVMIsAtomic, lib.version.major >= 20 ? libllvm : libLLVMExtra), LLVMBool, (LLVMValueRef,), Inst)
 end
 
 """
@@ -7986,11 +7802,7 @@ end
 Returns the synchronization scope ID of an atomic instruction.
 """
 @llvmapi function LLVMGetAtomicSyncScopeID(lib::Library, AtomicInst)
-    if lib.version.major >= 20
-        ccall((:LLVMGetAtomicSyncScopeID, libllvm), Cuint, (LLVMValueRef,), AtomicInst)
-    else
-        ccall((:LLVMGetAtomicSyncScopeID, libLLVMExtra), Cuint, (LLVMValueRef,), AtomicInst)
-    end
+    ccall((:LLVMGetAtomicSyncScopeID, lib.version.major >= 20 ? libllvm : libLLVMExtra), Cuint, (LLVMValueRef,), AtomicInst)
 end
 
 """
@@ -7999,11 +7811,7 @@ end
 Sets the synchronization scope ID of an atomic instruction.
 """
 @llvmapi function LLVMSetAtomicSyncScopeID(lib::Library, AtomicInst, SSID)
-    if lib.version.major >= 20
-        ccall((:LLVMSetAtomicSyncScopeID, libllvm), Cvoid, (LLVMValueRef, Cuint), AtomicInst, SSID)
-    else
-        ccall((:LLVMSetAtomicSyncScopeID, libLLVMExtra), Cvoid, (LLVMValueRef, Cuint), AtomicInst, SSID)
-    end
+    ccall((:LLVMSetAtomicSyncScopeID, lib.version.major >= 20 ? libllvm : libLLVMExtra), Cvoid, (LLVMValueRef, Cuint), AtomicInst, SSID)
 end
 
 @llvmapi function LLVMGetCmpXchgSuccessOrdering(lib::Library, CmpXchgInst)

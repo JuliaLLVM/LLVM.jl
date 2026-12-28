@@ -652,15 +652,17 @@ function KnownBits(v::Value; at::Union{Nothing,Instruction}=nothing,
                    datalayout::Union{Nothing,DataLayout}=nothing,
                    use_instruction_info::Bool=true)
     nbits = checked_integer_width(v)
-    # known bits have the same layout as a range: reuse its machinery
-    result = compute_range(nbits) do zero, one
-        API.LLVMExtraComputeKnownBits(v, use_instruction_info,
-                                      something(assumptions, C_NULL), something(at, C_NULL),
-                                      something(domtree, C_NULL),
-                                      something(datalayout, C_NULL), zero, one) |> Bool
-    end
-    result === nothing && throw(ArgumentError("No data layout available for $v"))
-    return unsafe_known_bits(nbits, getfield(result, :lower), getfield(result, :upper))
+    return with_nwords(nbits) do V
+        # known bits have the same layout as a range: reuse its machinery
+        r = compute_range(V, nbits) do zero, one
+            API.LLVMExtraComputeKnownBits(v, use_instruction_info,
+                                          something(assumptions, C_NULL),
+                                          something(at, C_NULL), something(domtree, C_NULL),
+                                          something(datalayout, C_NULL), zero, one) |> Bool
+        end
+        r === nothing && throw(ArgumentError("No data layout available for $v"))
+        unsafe_known_bits(nbits, getfield(r, :lower), getfield(r, :upper))
+    end::KnownBits
 end
 
 """

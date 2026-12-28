@@ -132,31 +132,45 @@ end
 unsigned_type(::ConstantRange{N}) where {N} = unsigned_type(N)
 signed_type(::ConstantRange{N}) where {N} = signed_type(N)
 
+# specialize common widths, and hide the call for wider ranges from inference: `ntuple` with
+# an unknown length makes the caller prone to invalidation by new `>=` methods
+function with_nwords(f::F, nbits::Integer) where {F}
+    N = nwords(nbits)
+    N == 1 && return f(Val(1))
+    N == 2 && return f(Val(2))
+    return Base.inferencebarrier(f)(Val(N))
+end
+
 function ConstantRange(nbits::Integer, lower::Integer, upper::Integer)
     nbits = check_nbits(nbits)
-    N = nwords(nbits)
-    lo = checked_words(Val(N), nbits, lower, "Lower bound")
-    hi = checked_words(Val(N), nbits, upper, "Upper bound")
-    if lo == hi
-        max = to_words(Val(N), big(1) << nbits - 1)
-        lo == to_words(Val(N), 0) || lo == max ||
-            throw(ArgumentError("The bounds of a range can only be equal to denote the empty range (0, 0) or the full range (the maximum value)"))
-    end
-    return unsafe_range(nbits, lo, hi)
+    return with_nwords(nbits) do V
+        lo = checked_words(V, nbits, lower, "Lower bound")
+        hi = checked_words(V, nbits, upper, "Upper bound")
+        if lo == hi
+            max = to_words(V, big(1) << nbits - 1)
+            lo == to_words(V, 0) || lo == max ||
+                throw(ArgumentError("The bounds of a range can only be equal to denote the empty range (0, 0) or the full range (the maximum value)"))
+        end
+        unsafe_range(nbits, lo, hi)
+    end::ConstantRange
 end
 
 function ConstantRange(nbits::Integer, value::Integer)
     nbits = check_nbits(nbits)
-    N = nwords(nbits)
-    lo = checked_words(Val(N), nbits, value, "Value")
-    hi = to_words(Val(N), (big(from_words(unsigned_type(N), lo)) + 1) % (big(1) << nbits))
-    return unsafe_range(nbits, lo, hi)
+    return with_nwords(nbits) do V
+        lo = checked_words(V, nbits, value, "Value")
+        x = from_words(unsigned_type(length(lo)), lo)
+        hi = to_words(V, (big(x) + 1) % (big(1) << nbits))
+        unsafe_range(nbits, lo, hi)
+    end::ConstantRange
 end
 
 function ConstantRange(nbits::Integer; empty::Bool=false)
     nbits = check_nbits(nbits)
-    bound = to_words(Val(nwords(nbits)), empty ? 0 : big(1) << nbits - 1)
-    return unsafe_range(nbits, bound, bound)
+    return with_nwords(nbits) do V
+        bound = to_words(V, empty ? 0 : big(1) << nbits - 1)
+        unsafe_range(nbits, bound, bound)
+    end::ConstantRange
 end
 
 bitwidth(r::ConstantRange) = Int(getfield(r, :nbits))
@@ -251,12 +265,11 @@ end
 
 function Base.issubset(a::ConstantRange{N}, b::ConstantRange{N}) where {N}
     check_same_width(a, b)
-    buf = Ref((getfield(a, :lower), getfield(a, :upper), getfield(b, :lower),
-               getfield(b, :upper)))
-    GC.@preserve buf begin
-        p = Ptr{UInt64}(Base.unsafe_convert(Ptr{typeof(buf[])}, buf))
+    in1, in2 = Ref(a), Ref(b)
+    GC.@preserve in1 in2 begin
         # LLVM checks whether the range contains another one
-        API.LLVMExtraConstantRangeContains(bitwidth(a), p + 16N, p + 24N, p, p + 8N) |> Bool
+        API.LLVMExtraConstantRangeContains(bitwidth(a), words_pointers(in2)...,
+                                           words_pointers(in1)...) |> Bool
     end
 end
 Base.issubset(a::ConstantRange, b::ConstantRange) = check_same_width(a, b)
@@ -284,49 +297,30 @@ end
 # compute a range using a C function: `f(ptrs...)` is called with pointers to the words of
 # the bounds of the input ranges (lower, upper), followed by pointers to the words of the
 # bounds of the resulting `nbits`-bit range (of `M` words). `f` returns `false` if it
-# failed, in which case `nothing` is returned. all words are kept in a single buffer, which
-# can be allocated on the stack.
+# failed, in which case `nothing` is returned, and otherwise writes all words of the result.
 function compute_range(f::F, ::Val{M}, nbits::Integer) where {F,M}
-    out = ntuple(_ -> UInt64(0), Val(M))
-    buf = Ref((out, out))
-    success = GC.@preserve buf begin
-        p = Ptr{UInt64}(Base.unsafe_convert(Ptr{typeof(buf[])}, buf))
-        f(p, p + 8M)
-    end
-    success === false && return nothing
-    return unsafe_range(nbits, buf[][1], buf[][2])
+    out = Ref{ConstantRange{M}}()
+    success = GC.@preserve out f(output_pointers(out, nbits)...)
+    return success === false ? nothing : out[]
 end
-function compute_range(f::F, ::Val{M}, nbits::Integer, a::ConstantRange{N}) where {F,M,N}
-    out = ntuple(_ -> UInt64(0), Val(M))
-    buf = Ref((getfield(a, :lower), getfield(a, :upper), out, out))
-    success = GC.@preserve buf begin
-        p = Ptr{UInt64}(Base.unsafe_convert(Ptr{typeof(buf[])}, buf))
-        f(p, p + 8N, p + 16N, p + 16N + 8M)
-    end
-    success === false && return nothing
-    return unsafe_range(nbits, buf[][3], buf[][4])
+function compute_range(f::F, ::Val{M}, nbits::Integer, a::ConstantRange) where {F,M}
+    out = Ref{ConstantRange{M}}()
+    in = Ref(a)
+    success = GC.@preserve in out f(words_pointers(in)..., output_pointers(out, nbits)...)
+    return success === false ? nothing : out[]
 end
 function compute_range(f::F, ::Val{M}, nbits::Integer, a::ConstantRange{N},
                        b::ConstantRange{N}) where {F,M,N}
     check_same_width(a, b)
-    out = ntuple(_ -> UInt64(0), Val(M))
-    buf = Ref((getfield(a, :lower), getfield(a, :upper), getfield(b, :lower),
-               getfield(b, :upper), out, out))
-    success = GC.@preserve buf begin
-        p = Ptr{UInt64}(Base.unsafe_convert(Ptr{typeof(buf[])}, buf))
-        f(p, p + 8N, p + 16N, p + 24N, p + 32N, p + 32N + 8M)
+    out = Ref{ConstantRange{M}}()
+    in1, in2 = Ref(a), Ref(b)
+    success = GC.@preserve in1 in2 out begin
+        f(words_pointers(in1)..., words_pointers(in2)..., output_pointers(out, nbits)...)
     end
-    success === false && return nothing
-    return unsafe_range(nbits, buf[][5], buf[][6])
+    return success === false ? nothing : out[]
 end
-# specialize common widths, and hide the call for wider ranges from inference: `ntuple` with an
-# unknown length makes the caller prone to invalidation by new `>=` methods
-function compute_range(f::F, nbits::Integer) where {F}
-    N = nwords(nbits)
-    N == 1 && return compute_range(f, Val(1), nbits)
-    N == 2 && return compute_range(f, Val(2), nbits)
-    return Base.inferencebarrier(compute_range)(f, Val(N), nbits)::Union{Nothing,ConstantRange}
-end
+compute_range(f::F, nbits::Integer) where {F} =
+    with_nwords(V -> compute_range(f, V, nbits), nbits)::Union{Nothing,ConstantRange}
 compute_range(f, nbits::Integer, a::ConstantRange{N}) where {N} =
     compute_range(f, Val(N), nbits, a)
 compute_range(f, nbits::Integer, a::ConstantRange{N}, b::ConstantRange{N}) where {N} =
@@ -339,9 +333,6 @@ function check_same_width(a::ConstantRange, b::ConstantRange)
         throw(ArgumentError("Cannot combine ranges of $(bitwidth(a)) and $(bitwidth(b)) bits"))
     return
 end
-
-words_pointer(ref::Ref{<:Words}) =
-    Ptr{UInt64}(Base.unsafe_convert(Ptr{eltype(ref)}, ref))
 
 """
     intersect_with(a::ConstantRange, b::ConstantRange; prefer=:smallest)
@@ -417,10 +408,12 @@ a smaller one.
 """
 function cast_op(opcode::API.LLVMOpcode, r::ConstantRange, nbits::Integer)
     nbits = check_nbits(nbits)
-    result = compute_range(Val(nwords(nbits)), nbits, r) do rlo, rhi, lo, hi
-        API.LLVMExtraConstantRangeCastOp(opcode, bitwidth(r), rlo, rhi, nbits, lo,
-                                         hi) |> Bool
-    end
+    result = with_nwords(nbits) do V
+        compute_range(V, nbits, r) do rlo, rhi, lo, hi
+            API.LLVMExtraConstantRangeCastOp(opcode, bitwidth(r), rlo, rhi, nbits, lo,
+                                             hi) |> Bool
+        end
+    end::Union{Nothing,ConstantRange}
     result === nothing &&
         throw(ArgumentError("Invalid bit width $nbits for a $opcode of a $(bitwidth(r))-bit range"))
     return result
@@ -481,14 +474,28 @@ end
 
 @value_properties KnownBits
 
+# C functions access the words of a range or known bits in place. copying them to a buffer
+# would convert the tuple, which calls `ntuple`, so new `>=` methods would invalidate callers
+# for which the number of words isn't known
+function words_pointers(ref::Base.RefValue{T}) where {T<:Union{ConstantRange,KnownBits}}
+    p = pointer_from_objref(ref)
+    return Ptr{UInt64}(p + fieldoffset(T, 2)), Ptr{UInt64}(p + fieldoffset(T, 3))
+end
+# the same for an uninitialized result, of which the C function only writes the words
+function output_pointers(ref::Base.RefValue, nbits::Integer)
+    unsafe_store!(Ptr{UInt32}(pointer_from_objref(ref)), nbits)
+    return words_pointers(ref)
+end
+
 function KnownBits(nbits::Integer, zero::Integer, one::Integer)
     nbits = check_nbits(nbits)
     0 <= zero < big(1) << nbits && 0 <= one < big(1) << nbits ||
         throw(ArgumentError("The masks of known bits must be unsigned $nbits-bit integers"))
     zero & one == 0 ||
         throw(ArgumentError("Bits cannot be known to be both zero and one"))
-    N = nwords(nbits)
-    return unsafe_known_bits(nbits, to_words(Val(N), zero), to_words(Val(N), one))
+    return with_nwords(nbits) do V
+        unsafe_known_bits(nbits, to_words(V, zero), to_words(V, one))
+    end::KnownBits
 end
 
 bitwidth(kb::KnownBits) = Int(getfield(kb, :nbits))
@@ -511,27 +518,21 @@ The range of integers with the known bits `kb`. With `signed=true`, the range is
 optimized for signed comparisons (it does not wrap in the signed domain).
 """
 function ConstantRange(kb::KnownBits{N}; signed::Bool=false) where {N}
-    zero = Ref(getfield(kb, :zero))
-    one = Ref(getfield(kb, :one))
-    lo = Ref{Words{N}}()
-    hi = Ref{Words{N}}()
-    GC.@preserve zero one lo hi begin
-        API.LLVMExtraConstantRangeFromKnownBits(bitwidth(kb), words_pointer(zero),
-                                                words_pointer(one), signed,
-                                                words_pointer(lo), words_pointer(hi))
+    in = Ref(kb)
+    out = Ref{ConstantRange{N}}()
+    GC.@preserve in out begin
+        API.LLVMExtraConstantRangeFromKnownBits(bitwidth(kb), words_pointers(in)..., signed,
+                                                output_pointers(out, bitwidth(kb))...)
     end
-    return unsafe_range(bitwidth(kb), lo[], hi[])
+    return out[]
 end
 
 function KnownBits(r::ConstantRange{N}) where {N}
-    lo = Ref(getfield(r, :lower))
-    hi = Ref(getfield(r, :upper))
-    zero = Ref{Words{N}}()
-    one = Ref{Words{N}}()
-    GC.@preserve zero one lo hi begin
-        API.LLVMExtraConstantRangeToKnownBits(bitwidth(r), words_pointer(lo),
-                                              words_pointer(hi),
-                                              words_pointer(zero), words_pointer(one))
+    in = Ref(r)
+    out = Ref{KnownBits{N}}()
+    GC.@preserve in out begin
+        API.LLVMExtraConstantRangeToKnownBits(bitwidth(r), words_pointers(in)...,
+                                              output_pointers(out, bitwidth(r))...)
     end
-    return unsafe_known_bits(bitwidth(r), zero[], one[])
+    return out[]
 end

@@ -124,6 +124,7 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
 @testset "invalidations by methods of other packages" begin
     (; out, err, success) = execute_code(raw"""
         const Values = Vector{LLVM.Value}
+        const Ranges = Vector{LLVM.ConstantRange}
         constant_array = ((types, data) -> ConstantArray(types[1], data[1]),
                           (Vector{LLVMType}, Vector{Any}))
         attribute_value = (attrs -> attrs[1].value, (Vector{LLVM.Attribute},))
@@ -168,6 +169,29 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
                  (LLVM.API.LLVMPreservedAnalysesRef, LLVM.PreservedAnalyses,
                   LLVM.LoopAnalysisResults)),
         ]
+        # the number of words in a range depends on the bit width, which isn't known either
+        range_functions = [
+            "attribute value" => attribute_value,
+            "metadata range" => metadata_range,
+            "range from bounds" => ((nbits, x) -> LLVM.ConstantRange(nbits, x, x), (Int, Int)),
+            "range from value" => ((nbits, x) -> LLVM.ConstantRange(nbits, x), (Int, Int)),
+            "full range" => (nbits -> LLVM.ConstantRange(nbits), (Int,)),
+            "known bits" => ((nbits, x) -> LLVM.KnownBits(nbits, x, x), (Int, Int)),
+            "range cast" =>
+                ((range, nbits) -> LLVM.cast_op(LLVM.Opcode.ZExt, range, nbits),
+                 (LLVM.ConstantRange{1}, Int)),
+            "range to metadata" =>
+                (nbits -> LLVM.MDNode(LLVM.ConstantRange(nbits, 1, 0)), (Int,)),
+            "range arithmetic" => (ranges -> ranges[1] + ranges[2], (Ranges,)),
+            "range comparison" =>
+                (ranges -> LLVM.allowed_icmp_region(LLVM.IntPredicate.ULT, ranges[1]),
+                 (Ranges,)),
+            "issubset" => (ranges -> issubset(ranges[1], ranges[2]), (Ranges,)),
+            "range to known bits" => (ranges -> LLVM.KnownBits(ranges[1]), (Ranges,)),
+            "known bits to range" =>
+                (bits -> LLVM.ConstantRange(bits[1]), (Vector{LLVM.KnownBits},)),
+            "known bits of value" => (vals -> LLVM.KnownBits(vals[1]), (Values,)),
+        ]
         function isvalid_code((f, types))
             mi = only(Base.specializations(only(methods(f, types))))
             isdefined(mi, :cache) || return false
@@ -178,7 +202,8 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             end
             return true
         end
-        for (name, (f, types)) in [functions; "ConstantArray" => constant_array]
+        for (name, (f, types)) in [functions; range_functions;
+                                   "ConstantArray" => constant_array]
             precompile(f, types) && isvalid_code((f, types)) || error("$name does not compile")
         end
 
@@ -194,8 +219,9 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         end
 
         Base.:(>=)(::Foo, ::Integer) = false
-        isvalid_code(attribute_value) || println("attribute value after >=")
-        isvalid_code(metadata_range) || println("metadata range after >=")""")
+        for (name, function_and_types) in range_functions
+            isvalid_code(function_and_types) || println("$name after >=")
+        end""")
     @test success
     success || println(stderr, err)
     @test out == ""

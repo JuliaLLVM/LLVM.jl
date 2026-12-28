@@ -102,6 +102,7 @@ end
     @test cast_op(LLVM.Opcode.SExt, ConstantRange(32, -1), 64) == ConstantRange(64, -1)
     @test cast_op(LLVM.Opcode.Trunc, ConstantRange(64, 0, 1 << 40), 32) == ConstantRange(32)
     @test cast_op(LLVM.Opcode.ZExt, r, 200).nbits == 200
+    @test cast_op(LLVM.Opcode.SExt, ConstantRange(32, -1), 200) == ConstantRange(200, -1)
     @test_throws ArgumentError cast_op(LLVM.Opcode.ZExt, r, 32)
     @test_throws ArgumentError cast_op(LLVM.Opcode.Add, r, 128)
 

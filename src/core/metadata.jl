@@ -302,14 +302,12 @@ Create `!range` metadata for the range `r`, in the task-local [`context`](@ref).
 must not be empty or full, which `!range` metadata can't represent. Attach it to an
 instruction using `inst.metadata[LLVM.MD_range] = MDNode(r)`.
 """
-function MDNode(r::ConstantRange{N}) where {N}
+function MDNode(r::ConstantRange)
     (isempty(r) || isfullset(r)) &&
         throw(ArgumentError("Range metadata cannot represent an empty or full range"))
-    lo = Ref(getfield(r, :lower))
-    hi = Ref(getfield(r, :upper))
-    ref = GC.@preserve lo hi begin
-        API.LLVMExtraCreateRangeMetadata(context(), bitwidth(r), words_pointer(lo),
-                                         words_pointer(hi))
+    in = Ref(r)
+    ref = GC.@preserve in begin
+        API.LLVMExtraCreateRangeMetadata(context(), bitwidth(r), words_pointers(in)...)
     end
     return MDTuple(ref)
 end

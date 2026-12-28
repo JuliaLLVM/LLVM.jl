@@ -215,8 +215,8 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         Base.Broadcast.materialize(::Base.Broadcast.Broadcasted{Style}) = nothing
         isvalid_code(constant_array) || println("ConstantArray after materialize")
 
-        function check_functions(trigger)
-            for (name, function_and_types) in functions
+        function check_functions(trigger, fns=functions)
+            for (name, function_and_types) in fns
                 isvalid_code(function_and_types) || println("$name after $trigger")
             end
         end
@@ -228,14 +228,19 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         Base.convert(::Type{String}, ::Foo) = ""
         check_functions("convert")
 
+        # like the method that StaticArrays.jl defines
+        struct FakeArray{S,T} end
+        Base.unsafe_convert(::Type{Ptr{T}}, ::Base.RefValue{A}) where {S,T,A<:FakeArray{S,T}} =
+            Ptr{T}(0)
+        check_functions("unsafe_convert")
+        check_functions("unsafe_convert", range_functions)
+
         struct FakeIO <: IO end
         Base.write(::FakeIO, ::Union{String,SubString{String}}) = 0
         check_functions("write")
 
         Base.:(>=)(::Foo, ::Integer) = false
-        for (name, function_and_types) in range_functions
-            isvalid_code(function_and_types) || println("$name after >=")
-        end""")
+        check_functions(">=", range_functions)""")
     @test success
     success || println(stderr, err)
     @test out == ""

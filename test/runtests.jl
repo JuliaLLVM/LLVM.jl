@@ -132,6 +132,10 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         functions = [
             "attribute value" => attribute_value,
             "metadata range" => metadata_range,
+            "add!" => ((pb, passes) -> LLVM.add!(pb, passes[1]),
+                       (LLVM.PassBuilder, Vector{Any})),
+            "show enum" => ((io, x) -> show(io, x), (IOBuffer, LLVM.API.LLVMValueKind)),
+            "SelectInst" => (vals -> LLVM.SelectInst(vals[1], vals[2], vals[3]), (Values,)),
             "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
             "wrapper" => (mod -> LLVM.triple(mod), (LLVM.Module,)),
             "conversion" => (T -> convert(LLVMType, T), (DataType,)),
@@ -211,17 +215,32 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         Base.Broadcast.materialize(::Base.Broadcast.Broadcasted{Style}) = nothing
         isvalid_code(constant_array) || println("ConstantArray after materialize")
 
-        struct Foo end
-        Base.show(io::IO, ::Type{Foo}) = print(io, "Foo")
-
-        for (name, function_and_types) in functions
-            isvalid_code(function_and_types) || println(name)
+        function check_functions(trigger, fns=functions)
+            for (name, function_and_types) in fns
+                isvalid_code(function_and_types) || println("$name after $trigger")
+            end
         end
 
+        struct Foo end
+        Base.show(io::IO, ::Type{Foo}) = print(io, "Foo")
+        check_functions("show")
+
+        Base.convert(::Type{String}, ::Foo) = ""
+        check_functions("convert")
+
+        # like the method that StaticArrays.jl defines
+        struct FakeArray{S,T} end
+        Base.unsafe_convert(::Type{Ptr{T}}, ::Base.RefValue{A}) where {S,T,A<:FakeArray{S,T}} =
+            Ptr{T}(0)
+        check_functions("unsafe_convert")
+        check_functions("unsafe_convert", range_functions)
+
+        struct FakeIO <: IO end
+        Base.write(::FakeIO, ::Union{String,SubString{String}}) = 0
+        check_functions("write")
+
         Base.:(>=)(::Foo, ::Integer) = false
-        for (name, function_and_types) in range_functions
-            isvalid_code(function_and_types) || println("$name after >=")
-        end""")
+        check_functions(">=", range_functions)""")
     @test success
     success || println(stderr, err)
     @test out == ""

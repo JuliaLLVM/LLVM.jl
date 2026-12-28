@@ -48,7 +48,7 @@ const metadata_kinds = Vector{Type}(fill(Nothing, 64))
 function identify(::Type{Metadata}, ref::API.LLVMMetadataRef)
     kind = API.LLVMGetMetadataKind(ref)
     typ = @inbounds metadata_kinds[kind+1]
-    typ === Nothing && error("Unknown metadata kind $kind")
+    typ === Nothing && error(lazy"Unknown metadata kind $kind")
     return typ
 end
 Base.@nospecializeinfer function register(@nospecialize(T::Type{<:Metadata}), kind)

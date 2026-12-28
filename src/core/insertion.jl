@@ -331,10 +331,11 @@ end
 
 ## creating instructions without a builder
 
-# the instruction that LLVMExtra created, or NULL if the operands were invalid
+# the instruction that LLVMExtra created, or NULL if the operands were invalid. the error captures
+# strings, as the operands may have been disposed of by the time it's printed.
 function created_instruction(ref::API.LLVMValueRef, what::String, operands)
     ref == C_NULL &&
-        throw(ArgumentError("Invalid operands for $what: " * join(map(string, operands), ", ")))
+        throw(ArgumentError(lazy"Invalid operands for $what: $(map(string, operands))"))
     return Instruction(ref)
 end
 

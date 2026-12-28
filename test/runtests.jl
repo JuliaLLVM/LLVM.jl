@@ -132,6 +132,8 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         functions = [
             "attribute value" => attribute_value,
             "metadata range" => metadata_range,
+            "show enum" => ((io, x) -> show(io, x), (IOBuffer, LLVM.API.LLVMValueKind)),
+            "SelectInst" => (vals -> LLVM.SelectInst(vals[1], vals[2], vals[3]), (Values,)),
             "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
             "wrapper" => (mod -> LLVM.triple(mod), (LLVM.Module,)),
             "conversion" => (T -> convert(LLVMType, T), (DataType,)),
@@ -211,12 +213,19 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         Base.Broadcast.materialize(::Base.Broadcast.Broadcasted{Style}) = nothing
         isvalid_code(constant_array) || println("ConstantArray after materialize")
 
+        function check_functions(trigger)
+            for (name, function_and_types) in functions
+                isvalid_code(function_and_types) || println("$name after $trigger")
+            end
+        end
+
         struct Foo end
         Base.show(io::IO, ::Type{Foo}) = print(io, "Foo")
+        check_functions("show")
 
-        for (name, function_and_types) in functions
-            isvalid_code(function_and_types) || println(name)
-        end
+        struct FakeIO <: IO end
+        Base.write(::FakeIO, ::Union{String,SubString{String}}) = 0
+        check_functions("write")
 
         Base.:(>=)(::Foo, ::Integer) = false
         for (name, function_and_types) in range_functions

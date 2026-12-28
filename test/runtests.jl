@@ -132,6 +132,8 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         functions = [
             "attribute value" => attribute_value,
             "metadata range" => metadata_range,
+            "add!" => ((pb, passes) -> LLVM.add!(pb, passes[1]),
+                       (LLVM.PassBuilder, Vector{Any})),
             "show enum" => ((io, x) -> show(io, x), (IOBuffer, LLVM.API.LLVMValueKind)),
             "SelectInst" => (vals -> LLVM.SelectInst(vals[1], vals[2], vals[3]), (Values,)),
             "show" => ((types, vals) -> string(types[1], vals[1]), (Vector{LLVMType}, Values)),
@@ -222,6 +224,9 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         struct Foo end
         Base.show(io::IO, ::Type{Foo}) = print(io, "Foo")
         check_functions("show")
+
+        Base.convert(::Type{String}, ::Foo) = ""
+        check_functions("convert")
 
         struct FakeIO <: IO end
         Base.write(::FakeIO, ::Union{String,SubString{String}}) = 0

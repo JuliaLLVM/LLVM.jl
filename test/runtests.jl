@@ -124,6 +124,7 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
 @testset "invalidations by methods of other packages" begin
     (; out, err, success) = execute_code(raw"""
         const Values = Vector{LLVM.Value}
+        const Ranges = Vector{LLVM.ConstantRange}
         constant_array = ((types, data) -> ConstantArray(types[1], data[1]),
                           (Vector{LLVMType}, Vector{Any}))
         attribute_value = (attrs -> attrs[1].value, (Vector{LLVM.Attribute},))
@@ -179,6 +180,17 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             "range cast" =>
                 ((range, nbits) -> LLVM.cast_op(LLVM.Opcode.ZExt, range, nbits),
                  (LLVM.ConstantRange{1}, Int)),
+            "range to metadata" =>
+                (nbits -> LLVM.MDNode(LLVM.ConstantRange(nbits, 1, 0)), (Int,)),
+            "range arithmetic" => (ranges -> ranges[1] + ranges[2], (Ranges,)),
+            "range comparison" =>
+                (ranges -> LLVM.allowed_icmp_region(LLVM.IntPredicate.ULT, ranges[1]),
+                 (Ranges,)),
+            "issubset" => (ranges -> issubset(ranges[1], ranges[2]), (Ranges,)),
+            "range to known bits" => (ranges -> LLVM.KnownBits(ranges[1]), (Ranges,)),
+            "known bits to range" =>
+                (bits -> LLVM.ConstantRange(bits[1]), (Vector{LLVM.KnownBits},)),
+            "known bits of value" => (vals -> LLVM.KnownBits(vals[1]), (Values,)),
         ]
         function isvalid_code((f, types))
             mi = only(Base.specializations(only(methods(f, types))))

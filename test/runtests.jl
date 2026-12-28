@@ -168,6 +168,9 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             "ThreadSafeModule" => (tsm -> tsm(identity), (LLVM.ThreadSafeModule,)),
             "JuliaOJIT add!" => ((jit, jd, tsm) -> LLVM.add!(jit, jd, tsm),
                                  (LLVM.JuliaOJIT, LLVM.JITDylib, LLVM.ThreadSafeModule)),
+            "Triple" => (strs -> LLVM.Triple(strs[1]), (Vector{AbstractString},)),
+            "ArrayType" => ((type, counts) -> LLVM.ArrayType(type, counts[1]),
+                            (LLVM.IntegerType, Vector{Any})),
             "loop analyses" => (results -> results[LLVM.MemorySSA],
                                 (LLVM.LoopAnalysisResults,)),
             "set_loop_preserved!" =>
@@ -248,6 +251,9 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
 
         Base.convert(::Type{String}, ::Foo) = ""
         check_functions("convert")
+
+        Base.cconvert(::Type{T}, ::Foo) where {T<:Integer} = T(0)
+        check_functions("cconvert")
 
         Base.:(!=)(::Foo, ::Integer) = true
         check_functions("!=")

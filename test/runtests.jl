@@ -165,6 +165,9 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
                 ((builder, vals, align) ->
                     LLVM.alignment_assumption!(builder, vals[1], align),
                  (IRBuilder, Values, Int)),
+            "ThreadSafeModule" => (tsm -> tsm(identity), (LLVM.ThreadSafeModule,)),
+            "JuliaOJIT add!" => ((jit, jd, tsm) -> LLVM.add!(jit, jd, tsm),
+                                 (LLVM.JuliaOJIT, LLVM.JITDylib, LLVM.ThreadSafeModule)),
             "loop analyses" => (results -> results[LLVM.MemorySSA],
                                 (LLVM.LoopAnalysisResults,)),
             "set_loop_preserved!" =>
@@ -234,6 +237,10 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             Ptr{T}(0)
         check_functions("unsafe_convert")
         check_functions("unsafe_convert", range_functions)
+
+        struct FakeRef{T} <: Ref{T} end
+        Base.getindex(::FakeRef{T}) where {T} = T
+        check_functions("getindex")
 
         struct FakeIO <: IO end
         Base.write(::FakeIO, ::Union{String,SubString{String}}) = 0

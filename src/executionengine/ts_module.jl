@@ -229,13 +229,13 @@ function dispose(mod::ThreadSafeModule)
 end
 
 mutable struct ThreadSafeModuleCallback
-    ret::Ref{Any}
+    ret::Any
     callback
     tsm::ThreadSafeModule
     world::UInt  # the world that the callback runs in (see `caller_world`)
 
     ThreadSafeModuleCallback(callback, tsm) =
-        new(Ref{Any}(), callback, tsm, caller_world())
+        new(nothing, callback, tsm, caller_world())
 end
 
 function tsm_callback(data::Ptr{Cvoid}, ref::API.LLVMModuleRef)
@@ -311,7 +311,7 @@ function (mod::ThreadSafeModule)(f)
             @cfunction(tsm_callback, API.LLVMErrorRef, (Ptr{Cvoid}, API.LLVMModuleRef)),
             Base.pointer_from_objref(cb))
     end
-    cb.ret[]
+    cb.ret
 end
 
 @public unsafe_module

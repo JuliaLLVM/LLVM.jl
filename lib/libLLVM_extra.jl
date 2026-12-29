@@ -868,11 +868,7 @@ end
 end
 
 @llvmapi function LLVMOrcThreadSafeContextGetContext(lib::Library, TSCtx)
-    if lib.version.major >= 21
-        ccall((:LLVMOrcThreadSafeContextGetContext, libLLVMExtra), LLVMContextRef, (LLVMOrcThreadSafeContextRef,), TSCtx)
-    else
-        ccall((:LLVMOrcThreadSafeContextGetContext, libllvm), LLVMContextRef, (LLVMOrcThreadSafeContextRef,), TSCtx)
-    end
+    ccall((:LLVMOrcThreadSafeContextGetContext, lib.version.major >= 21 ? libLLVMExtra : libllvm), LLVMContextRef, (LLVMOrcThreadSafeContextRef,), TSCtx)
 end
 
 @llvmapi function LLVMExtraConstFPGetBits(lib::Library, ConstantVal, N)

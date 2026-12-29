@@ -447,38 +447,16 @@ function format_function(m::Merged, key, d::Dict{Int,Item})
         end
         translate_ret = ret isa Symbol && haskey(checked, ret) && checked[ret].differs
 
-        function ccall_str(lib)
-            types = Expr(:tuple, info.types...)
-            s = "ccall((:$name, $lib), $ret, $types" * join(", " .* args) * ")"
-            translate_ret ? "from_abi(lib, $ret, $s)" : s
-        end
-
-        # the library that provides the function, per range of versions
-        libs = Tuple{UnitRange{Int},Symbol}[]
-        for v in sort(vs)
+        # select the library that provides the function within a single `ccall`, as the
+        # wrapper needs to be small enough to inline
+        target = infos[first(r)].lib
+        for v in r[2:end]
             lib = infos[v].lib
-            if !isempty(libs) && libs[end][2] == lib
-                libs[end] = (first(libs[end][1]):v, lib)
-            else
-                push!(libs, (v:v, lib))
-            end
+            lib == infos[v-1].lib || (target = "lib.version.major >= $v ? $lib : $target")
         end
-        if length(libs) == 1
-            println(io, "    ", ccall_str(only(libs)[2]))
-        else
-            reverse!(libs)
-            for (j, (lr, lib)) in enumerate(libs)
-                if j == 1
-                    println(io, "    if lib.version.major >= ", first(lr))
-                elseif j == length(libs)
-                    println(io, "    else")
-                else
-                    println(io, "    elseif lib.version.major >= ", first(lr))
-                end
-                println(io, "        ", ccall_str(lib))
-            end
-            println(io, "    end")
-        end
+        types = Expr(:tuple, info.types...)
+        call = "ccall((:$name, $target), $ret, $types" * join(", " .* args) * ")"
+        println(io, "    ", translate_ret ? "from_abi(lib, $ret, $call)" : call)
         print(io, "end")
     end
     String(take!(io))

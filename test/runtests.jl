@@ -172,6 +172,9 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
                     LLVM.set_loop_preserved!(ref, preserved, results),
                  (LLVM.API.LLVMPreservedAnalysesRef, LLVM.PreservedAnalyses,
                   LLVM.LoopAnalysisResults)),
+            "fence!" => ((builder, scope) ->
+                             fence!(builder, LLVM.AtomicOrdering.SequentiallyConsistent; scope),
+                         (IRBuilder, String)),
         ]
         # the number of words in a range depends on the bit width, which isn't known either
         range_functions = [
@@ -240,7 +243,10 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         check_functions("write")
 
         Base.:(>=)(::Foo, ::Integer) = false
-        check_functions(">=", range_functions)""")
+        check_functions(">=", range_functions)
+
+        Base.unsafe_convert(::Type{UInt32}, ::Foo) = UInt32(0)
+        check_functions("unsafe_convert(UInt32)")""")
     @test success
     success || println(stderr, err)
     @test out == ""

@@ -91,6 +91,8 @@ end
         @test ts_mod() do mod
             true
         end
+        ref = Ref{Any}(42)
+        @test ts_mod(mod -> ref) === ref
     end
 
     @dispose ctx=Context() ts_ctx=ThreadSafeContext() begin

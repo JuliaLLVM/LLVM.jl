@@ -427,7 +427,9 @@ end
         # the property exists, but its setter does not support this value
         throw(ArgumentError(lazy"cannot set property `$s` of $(typeof(x)) to a value of type $(typeof(only(v)))"))
     end
-    available = join(names, ", ")
+    # on Julia 1.12, `join(names, ", ")` can get invalidated by new methods of `>`, and with
+    # it every function that accesses a property
+    available = sprint(join, names, ", ")
     error(lazy"$(typeof(x)) has no property `$s`; available properties are: $available")
 end
 

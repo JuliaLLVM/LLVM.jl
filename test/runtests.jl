@@ -240,7 +240,11 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         check_functions("write")
 
         Base.:(>=)(::Foo, ::Integer) = false
-        check_functions(">=", range_functions)""")
+        check_functions(">=", range_functions)
+
+        struct FakeReal <: Real end
+        Base.:(>)(::Int, ::FakeReal) = false
+        check_functions(">")""")
     @test success
     success || println(stderr, err)
     @test out == ""

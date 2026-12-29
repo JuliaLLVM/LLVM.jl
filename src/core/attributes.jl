@@ -496,13 +496,17 @@ const all_memory_locations =
 # The access kinds, in the order of LLVM's `ModRefInfo`.
 const memory_access_kinds = (:none, :read, :write, :readwrite)
 
+# the errors below don't use `repr(::Symbol)`, or show objects that do. on Julia 1.12, that can
+# get invalidated by new methods of `>`, and with it every function that can throw the error.
+
 function memory_location_pos(loc::Symbol)
     pos = findfirst(==(loc), memory_locations())
     if pos === nothing
         if loc in all_memory_locations
-            throw(ArgumentError("Memory location $(repr(loc)) is not supported by LLVM $(version())"))
+            throw(ArgumentError(lazy"Memory location :$loc is not supported by LLVM $(version())"))
         else
-            throw(ArgumentError("Unknown memory location $(repr(loc)); expected one of $(join(map(repr, memory_locations()), ", "))"))
+            expected = join(memory_locations(), ", :")
+            throw(ArgumentError(lazy"Unknown memory location :$loc; expected one of :$expected"))
         end
     end
     return 2 * (pos - 1)
@@ -510,8 +514,10 @@ end
 
 function memory_access_value(kind::Symbol)
     val = findfirst(==(kind), memory_access_kinds)
-    val === nothing &&
-        throw(ArgumentError("Unknown memory access kind $(repr(kind)); expected one of $(join(map(repr, memory_access_kinds), ", "))"))
+    if val === nothing
+        expected = join(memory_access_kinds, ", :")
+        throw(ArgumentError(lazy"Unknown memory access kind :$kind; expected one of :$expected"))
+    end
     return UInt32(val - 1)
 end
 
@@ -582,7 +588,7 @@ Get the memory effects described by a `memory` attribute.
 function MemoryEffects(attr::EnumAttribute)
     check_memory_attribute()
     attribute_kind_id(attr) == memory_kind() ||
-        throw(ArgumentError("Expected a memory attribute, got $attr"))
+        throw(ArgumentError(lazy"Expected a memory attribute, got `$(kind(attr))`"))
     return MemoryEffects(UInt32(value(attr)))
 end
 
@@ -611,7 +617,7 @@ function legacy_memory_attributes(effects::MemoryEffects)
     accessed = filter(loc -> effects[loc] != :none, memory_locations())
     isempty(accessed) && return [EnumAttribute(:readnone)]
     kind = effects[first(accessed)]
-    unrepresentable() = throw(ArgumentError("$effects cannot be represented before LLVM 16, which only supports the same kind of access to all memory, argument memory, inaccessible memory, or both of those"))
+    unrepresentable() = throw(ArgumentError("These memory effects cannot be represented before LLVM 16, which only supports the same kind of access to all memory, argument memory, inaccessible memory, or both of those"))
     all(loc -> effects[loc] == kind, accessed) || unrepresentable()
     attrs = EnumAttribute[]
     kind == :read && push!(attrs, EnumAttribute(:readonly))
@@ -710,7 +716,8 @@ function capture_components_value(c::Symbol)
     for (name, bits) in capture_components
         name === c && return UInt32(bits)
     end
-    throw(ArgumentError("Unknown capture component $(repr(c)); expected one of :none, :all, $(join(map(repr ∘ first, capture_components), ", "))"))
+    expected = join(map(first, capture_components), ", :")
+    throw(ArgumentError(lazy"Unknown capture component :$c; expected one of :none, :all, :$expected"))
 end
 capture_components_value(cs) =
     reduce(|, (capture_components_value(c) for c in cs); init=UInt32(0))
@@ -743,7 +750,7 @@ function Base.getindex(info::CaptureInfo, kind::Symbol)
     elseif kind === :ret
         capture_components_names(info.data & 0xf)
     else
-        throw(ArgumentError("Unknown kind of capture $(repr(kind)); expected :other or :ret"))
+        throw(ArgumentError(lazy"Unknown kind of capture :$kind; expected :other or :ret"))
     end
 end
 
@@ -779,7 +786,7 @@ parameter of `f` as not captured.
 function EnumAttribute(info::CaptureInfo)
     if version() < v"21"
         info == CaptureInfo(:none) ||
-            throw(ArgumentError("$info cannot be represented before LLVM 21, which only supports `nocapture` (CaptureInfo(:none))"))
+            throw(ArgumentError(lazy"$info cannot be represented before LLVM 21, which only supports `nocapture` (CaptureInfo(:none))"))
     end
     return EnumAttribute(API.LLVMCreateEnumAttribute(context(), capture_kind(),
                                                      version() < v"21" ? 0 : info.data))
@@ -798,7 +805,7 @@ function CaptureInfo(attr::EnumAttribute)
     elseif kind == attribute_kind_id(:nocapture)
         return CaptureInfo(:none)
     else
-        throw(ArgumentError("Expected a captures or nocapture attribute, got $attr"))
+        throw(ArgumentError(lazy"Expected a captures or nocapture attribute, got `$(attribute_kind_name(kind))`"))
     end
 end
 

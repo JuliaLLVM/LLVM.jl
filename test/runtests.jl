@@ -172,6 +172,17 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
                     LLVM.set_loop_preserved!(ref, preserved, results),
                  (LLVM.API.LLVMPreservedAnalysesRef, LLVM.PreservedAnalyses,
                   LLVM.LoopAnalysisResults)),
+            "memory effects" => (kind -> LLVM.MemoryEffects(kind), (Symbol,)),
+            "memory effects of attribute" =>
+                (attr -> LLVM.MemoryEffects(attr), (LLVM.EnumAttribute,)),
+            "memory_effects!" => ((f, effects) -> f.memory_effects = effects,
+                                  (LLVM.Function, LLVM.MemoryEffects)),
+            "capture info" => (component -> LLVM.CaptureInfo(component), (Symbol,)),
+            "capture info of attribute" =>
+                (attr -> LLVM.CaptureInfo(attr), (LLVM.EnumAttribute,)),
+            "capture components" => ((info, kind) -> info[kind], (LLVM.CaptureInfo, Symbol)),
+            "capture attribute" =>
+                (info -> LLVM.EnumAttribute(info), (LLVM.CaptureInfo,)),
         ]
         # the number of words in a range depends on the bit width, which isn't known either
         range_functions = [

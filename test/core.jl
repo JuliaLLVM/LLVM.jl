@@ -3693,8 +3693,12 @@ let
     @test MemoryEffects(:read) & MemoryEffects(argmem=:readwrite) == MemoryEffects(argmem=:read)
     @test_throws ArgumentError MemoryEffects(:everything)
     @test_throws ArgumentError MemoryEffects(:everything; (loc => :none for loc in locations)...)
-    @test_throws ArgumentError MemoryEffects(argmem=:everything)
-    @test_throws ArgumentError MemoryEffects(globalmem=:read)
+    @test_throws "Unknown memory access kind :everything; expected one of :none, :read, :write, :readwrite" begin
+        MemoryEffects(argmem=:everything)
+    end
+    @test_throws "Unknown memory location :globalmem; expected one of :argmem, :inaccessiblemem, " begin
+        MemoryEffects(globalmem=:read)
+    end
     @test_throws ArgumentError MemoryEffects(:read)[:globalmem]
     if LLVM.version() < v"21"
         # locations of later LLVM versions are rejected, not approximated
@@ -3802,7 +3806,9 @@ if LLVM.version() >= v"16"
 
         attr = EnumAttribute(MemoryEffects(:none))
         @test MemoryEffects(attr) == MemoryEffects(:none)
-        @test_throws ArgumentError MemoryEffects(EnumAttribute("nounwind"))
+        @test_throws "Expected a memory attribute, got `nounwind`" begin
+            MemoryEffects(EnumAttribute("nounwind"))
+        end
         @test MemoryEffects(fn.function_attributes) == MemoryEffects(argmem=:read)
         @test_throws ArgumentError MemoryEffects(fn.parameter_attributes[1])
         @test_throws ArgumentError MemoryEffects(fn.return_attributes)
@@ -3945,9 +3951,13 @@ let
           CaptureInfo(:address; ret=(:address, :provenance))
     @test CaptureInfo(:all) & CaptureInfo(:read_provenance; ret=:none) ==
           CaptureInfo(:read_provenance; ret=:none)
-    @test_throws ArgumentError CaptureInfo(:everything)
+    @test_throws "expected one of :none, :all, :address_is_null, :address, :read_provenance, :provenance" begin
+        CaptureInfo(:everything)
+    end
     @test_throws ArgumentError CaptureInfo(:none; ret=:everything)
-    @test_throws ArgumentError CaptureInfo(:none)[:arg]
+    @test_throws "Unknown kind of capture :arg; expected :other or :ret" begin
+        CaptureInfo(:none)[:arg]
+    end
 
     # printing, mirroring LLVM's syntax
     @test repr(CaptureInfo(:none)) == "CaptureInfo(:none)"
@@ -3974,7 +3984,9 @@ end
     @test does_not_capture(fn.parameters[1])
     @test CaptureInfo(fn.parameter_attributes[1]) == CaptureInfo(:none)
     @test occursin(LLVM.version() >= v"21" ? "captures(none)" : "nocapture", string(fn))
-    @test_throws ArgumentError CaptureInfo(EnumAttribute(:nounwind))
+    @test_throws "Expected a captures or nocapture attribute, got `nounwind`" begin
+        CaptureInfo(EnumAttribute(:nounwind))
+    end
     @test_throws ArgumentError CaptureInfo(fn.function_attributes)
     @test_throws ArgumentError CaptureInfo(fn.return_attributes)
 

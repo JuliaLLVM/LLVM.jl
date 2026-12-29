@@ -619,7 +619,10 @@ Create a constant array of values of the given type and data.
     [`ConstantDataArray`](@ref), `ConstantAggregateZero`, `UndefValue`, or `PoisonValue`.
 """
 function ConstantArray(typ::LLVMType, data::AbstractArray{<:Constant,N}) where {N}
-    @assert all(x -> value_type(x) == typ, data)
+    # not using `all`, which can get invalidated by new methods of `>=` on Julia 1.12
+    for x in data
+        @assert value_type(x) == typ
+    end
 
     if N == 1
         refs = value_refs(data)

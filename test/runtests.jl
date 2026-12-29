@@ -127,6 +127,8 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
         const Ranges = Vector{LLVM.ConstantRange}
         constant_array = ((types, data) -> ConstantArray(types[1], data[1]),
                           (Vector{LLVMType}, Vector{Any}))
+        constants_array = ((types, data) -> ConstantArray(types[1], data),
+                           (Vector{LLVMType}, Vector{LLVM.Constant}))
         attribute_value = (attrs -> attrs[1].value, (Vector{LLVM.Attribute},))
         metadata_range = (mds -> LLVM.ConstantRange(mds[1]), (Vector{LLVM.MDNode},))
         functions = [
@@ -218,7 +220,8 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
             return true
         end
         for (name, (f, types)) in [functions; range_functions;
-                                   "ConstantArray" => constant_array]
+                                   "ConstantArray" => constant_array;
+                                   "ConstantArray of constants" => constants_array]
             precompile(f, types) && isvalid_code((f, types)) || error("$name does not compile")
         end
 
@@ -252,6 +255,7 @@ if !LLVM.typecheck_enabled && !LLVM.memcheck_enabled
 
         Base.:(>=)(::Foo, ::Integer) = false
         check_functions(">=", range_functions)
+        check_functions(">=", ["ConstantArray of constants" => constants_array])
 
         struct FakeReal <: Real end
         Base.:(>)(::Int, ::FakeReal) = false

@@ -420,11 +420,11 @@ end
 register(ArrayType, API.LLVMArrayTypeKind)
 
 """
-    LLVM.ArrayType(eltyp::LLVMType, count)
+    LLVM.ArrayType(eltyp::LLVMType, count::Integer)
 
 Create an array type with `count` elements of type `eltyp`.
 """
-function ArrayType(eltyp::LLVMType, count)
+function ArrayType(eltyp::LLVMType, count::Integer)
     if atleast(17)
         return ArrayType(API.LLVMArrayType2(eltyp, count))
     else

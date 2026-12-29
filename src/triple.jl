@@ -39,7 +39,7 @@ See also: [`isx86`](@ref), [`isaarch64`](@ref), [`isarm`](@ref), [`isthumb`](@re
 """
 struct Triple
     str::String
-    Triple(str::AbstractString) = new(String(str))
+    Triple(str::AbstractString) = new(String(str)::String)
 end
 @properties Triple
 

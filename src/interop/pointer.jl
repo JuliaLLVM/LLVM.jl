@@ -6,6 +6,10 @@ export @typed_ccall
 
 using Core: LLVMPtr
 
+# the address space of an `LLVMPtr`, for use in the bodies of `@llvmgenerated` functions,
+# where the types of static parameters aren't known. Julia only supports these two types.
+address_space(@nospecialize(as)) = Int(as::Union{Int32,Int64})
+
 @inline function pointerref(ptr::LLVMPtr{T}, i::Int, ::Val{align},
                             ::Val{volatile}=Val(false)) where {T,align,volatile}
     sizeof(T) == 0 && return T.instance
@@ -17,11 +21,11 @@ end
                                             ::Val{volatile})::T where {T,A,align,volatile}
     eltyp = convert(LLVMType, T)
     if supports_typed_pointers(LLVM.context())
-        ptr = bitcast!(builder, ptr, LLVM.PointerType(eltyp, A))
+        ptr = bitcast!(builder, ptr, LLVM.PointerType(eltyp, address_space(A)))
     end
     ld = load!(builder, eltyp, inbounds_gep!(builder, eltyp, ptr, [i]); align, volatile)
-    if A != 0
-        ld.metadata[LLVM.MD_tbaa] = tbaa_addrspace(A)
+    if address_space(A) != 0
+        ld.metadata[LLVM.MD_tbaa] = tbaa_addrspace(address_space(A))
     end
     ld
 end
@@ -39,11 +43,11 @@ end
                                            )::Nothing where {T,A,align,volatile}
     eltyp = convert(LLVMType, T)
     if supports_typed_pointers(LLVM.context())
-        ptr = bitcast!(builder, ptr, LLVM.PointerType(eltyp, A))
+        ptr = bitcast!(builder, ptr, LLVM.PointerType(eltyp, address_space(A)))
     end
     st = store!(builder, x, inbounds_gep!(builder, eltyp, ptr, [i]); align, volatile)
-    if A != 0
-        st.metadata[LLVM.MD_tbaa] = tbaa_addrspace(A)
+    if address_space(A) != 0
+        st.metadata[LLVM.MD_tbaa] = tbaa_addrspace(address_space(A))
     end
     nothing
 end
@@ -145,7 +149,11 @@ on the target.
                                               src::LLVMPtr{TSrc,ASSrc}
                                              )::LLVMPtr{TDest,ASDest} where {TDest,ASDest,TSrc,ASSrc}
     T_dest = convert(LLVMType, LLVMPtr{TDest,ASDest})
-    dest_ptr = ASDest != ASSrc ? addrspacecast!(builder, src, T_dest) : src
+    dest_ptr = if address_space(ASDest) != address_space(ASSrc)
+        addrspacecast!(builder, src, T_dest)
+    else
+        src
+    end
     bitcast!(builder, dest_ptr, T_dest)
 end
 

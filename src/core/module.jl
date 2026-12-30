@@ -208,7 +208,7 @@ function name(mod::Module)
 end
 
 function name!(mod::Module, str::AbstractString)
-    str = String(str)
+    str = String(str)::String
     API.LLVMSetModuleIdentifier(mod, str, Csize_t(ncodeunits(str)))
 end
 
@@ -221,7 +221,7 @@ function source_filename(mod::Module)
 end
 
 function source_filename!(mod::Module, str::AbstractString)
-    str = String(str)
+    str = String(str)::String
     API.LLVMSetSourceFileName(mod, str, Csize_t(ncodeunits(str)))
 end
 
@@ -270,7 +270,7 @@ Base.show(io::IO, asm::ModuleInlineAsm) =
 Base.isempty(asm::ModuleInlineAsm) = isempty(String(asm))
 
 function Base.push!(asm::ModuleInlineAsm, str::AbstractString)
-    str = String(str)
+    str = String(str)::String
     API.LLVMAppendModuleInlineAsm(asm.mod, str, ncodeunits(str))
     return asm
 end

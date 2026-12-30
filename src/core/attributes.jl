@@ -157,7 +157,7 @@ end
 attribute_kind_id(attr::Attribute) = API.LLVMGetEnumAttributeKind(attr)
 attribute_kind_id(name::Symbol) = get(attribute_kinds().ids, name, Cuint(0))
 function attribute_kind_id(name::AbstractString)
-    name = String(name)
+    name = String(name)::String
     API.LLVMGetEnumAttributeKindForName(name, ncodeunits(name))
 end
 
@@ -242,8 +242,8 @@ string value. These are used for target-specific attributes like `"target-cpu"`,
 information that a compiler wants to attach to IR.
 """
 function StringAttribute(kind::AbstractString, value::AbstractString="")
-    kind = String(kind)
-    value = String(value)
+    kind = String(kind)::String
+    value = String(value)::String
     StringAttribute(API.LLVMCreateStringAttribute(context(), kind, ncodeunits(kind),
                                                   value, ncodeunits(value)))
 end

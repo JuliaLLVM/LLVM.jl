@@ -291,14 +291,14 @@ end
 attribute_ref(iter::FunctionAttrSet, id::Integer) =
     API.LLVMGetEnumAttributeAtIndex(iter.f, iter.idx, id)
 function attribute_ref(iter::FunctionAttrSet, kind::AbstractString)
-    kind = String(kind)
+    kind = String(kind)::String
     API.LLVMGetStringAttributeAtIndex(iter.f, iter.idx, kind, ncodeunits(kind))
 end
 
 remove_attribute!(iter::FunctionAttrSet, id::Integer) =
     API.LLVMRemoveEnumAttributeAtIndex(iter.f, iter.idx, id)
 function remove_attribute!(iter::FunctionAttrSet, kind::AbstractString)
-    kind = String(kind)
+    kind = String(kind)::String
     API.LLVMRemoveStringAttributeAtIndex(iter.f, iter.idx, kind, ncodeunits(kind))
 end
 
@@ -682,7 +682,7 @@ end
 @properties Intrinsic
 
 function lookup_intrinsic_id(name::AbstractString)
-    name = String(name)
+    name = String(name)::String
     API.LLVMLookupIntrinsicID(name, ncodeunits(name))
 end
 

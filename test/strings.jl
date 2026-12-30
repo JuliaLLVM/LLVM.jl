@@ -364,4 +364,23 @@ end
     end
 end
 
+@testset "abstract string inference" begin
+    # Converting `AbstractString` via `String(s)` infers as `Any` unless asserted `::String`,
+    # causing dynamic `ncodeunits` / C-API calls that are vulnerable to invalidation.
+    function has_dynamic_api_call(f, types)
+        ci, _ = only(code_typed(f, types))
+        return any(ci.code) do stmt
+            stmt isa Expr && stmt.head === :invoke &&
+                occursin("LLVM.API.", string(stmt.args[1])) &&
+                occursin("::Any", string(stmt.args[1]))
+        end
+    end
+    @test !has_dynamic_api_call(StringAttribute, (String, AbstractString))
+    @test !has_dynamic_api_call(StringAttribute, (AbstractString, AbstractString))
+    @test !has_dynamic_api_call(MDString, (AbstractString,))
+    @test !has_dynamic_api_call(MDKind, (AbstractString,))
+    @test !has_dynamic_api_call(LLVM.attribute_kind_id, (AbstractString,))
+    @test !has_dynamic_api_call(LLVM.lookup_intrinsic_id, (AbstractString,))
+end
+
 end

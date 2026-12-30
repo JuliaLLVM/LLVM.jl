@@ -175,7 +175,7 @@ register(MDString, API.LLVMMDStringMetadataKind)
 Create a new string metadata node from the given Julia string.
 """
 function MDString(val::AbstractString)
-    val = String(val)
+    val = String(val)::String
     MDString(API.LLVMMDStringInContext2(context(), val, ncodeunits(val)))
 end
 
@@ -498,7 +498,7 @@ the instruction or global object.
 MDKind
 
 function MDKind(name::AbstractString; context::Context=LLVM.context())
-    str = String(name)
+    str = String(name)::String
     MDKind(API.LLVMGetMDKindIDInContext(context, str, ncodeunits(str)))
 end
 MDKind(kind::MDKind) = kind
@@ -860,19 +860,19 @@ Base.isempty(iter::ModuleMetadataIterator) =
 Base.length(iter::ModuleMetadataIterator) = count(Returns(true), iter)
 
 function Base.haskey(iter::ModuleMetadataIterator, name::AbstractString)
-    name = String(name)
+    name = String(name)::String
     return API.LLVMGetNamedMetadata(iter.mod, name, ncodeunits(name)) != C_NULL
 end
 
 function Base.getindex(iter::ModuleMetadataIterator, name::AbstractString)
-    name = String(name)
+    name = String(name)::String
     ref = API.LLVMGetNamedMetadata(iter.mod, name, ncodeunits(name))
     ref == C_NULL && throw(KeyError(name))
     return NamedMDNode(iter.mod, ref)
 end
 
 function Base.get(iter::ModuleMetadataIterator, name::AbstractString, default)
-    name = String(name)
+    name = String(name)::String
     ref = API.LLVMGetNamedMetadata(iter.mod, name, ncodeunits(name))
     ref == C_NULL ? default : NamedMDNode(iter.mod, ref)
 end
@@ -884,7 +884,7 @@ Erase the named metadata node called `name` from the module, if it contains one,
 the node itself, unlike `empty!(mod.metadata[name].operands)`. Returns `mod.metadata`.
 """
 function Base.delete!(iter::ModuleMetadataIterator, name::AbstractString)
-    name = String(name)
+    name = String(name)::String
     ref = API.LLVMGetNamedMetadata(iter.mod, name, ncodeunits(name))
     ref == C_NULL || API.LLVMExtraEraseNamedMetadata(ref)
     return iter
@@ -897,7 +897,7 @@ Look up the named metadata node called `name`, or create an empty one if the mod
 contain it, e.g., to add metadata to it: `push!(get!(mod.metadata, name).operands, node)`.
 """
 function Base.get!(iter::ModuleMetadataIterator, name::AbstractString)
-    name = String(name)
+    name = String(name)::String
     ref = API.LLVMGetOrInsertNamedMetadata(iter.mod, name, ncodeunits(name))
     return NamedMDNode(iter.mod, ref)
 end

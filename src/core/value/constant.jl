@@ -1817,7 +1817,7 @@ See also the `resolver` property.
 """
 function GlobalIFunc(mod::Module, typ::FunctionType, resolver::Constant,
                      name::AbstractString)
-    name = String(name)
+    name = String(name)::String
     ptrtyp = value_type(resolver)
     if !(ptrtyp isa PointerType)
         throw(ArgumentError("Resolver must be a pointer, got a value of type $ptrtyp"))

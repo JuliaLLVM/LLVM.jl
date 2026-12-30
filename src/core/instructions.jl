@@ -1225,14 +1225,14 @@ end
 attribute_ref(iter::CallSiteAttrSet, id::Integer) =
     API.LLVMGetCallSiteEnumAttribute(iter.instr, iter.idx, id)
 function attribute_ref(iter::CallSiteAttrSet, kind::AbstractString)
-    kind = String(kind)
+    kind = String(kind)::String
     API.LLVMGetCallSiteStringAttribute(iter.instr, iter.idx, kind, ncodeunits(kind))
 end
 
 remove_attribute!(iter::CallSiteAttrSet, id::Integer) =
     API.LLVMRemoveCallSiteEnumAttribute(iter.instr, iter.idx, id)
 function remove_attribute!(iter::CallSiteAttrSet, kind::AbstractString)
-    kind = String(kind)
+    kind = String(kind)::String
     API.LLVMRemoveCallSiteStringAttribute(iter.instr, iter.idx, kind, ncodeunits(kind))
 end
 
@@ -1364,7 +1364,7 @@ _bundle_refs(bundles::AbstractVector) = collect_refs(API.LLVMOperandBundleRef, b
 Create a new operand bundle with the given tag and arguments.
 """
 function OperandBundle(tag::AbstractString, args::AbstractVector{<:Value}=Value[])
-    tag = String(tag)
+    tag = String(tag)::String
     refs = value_refs(args)
     bundle = OperandBundle(API.LLVMCreateOperandBundle(tag, ncodeunits(tag),
                                                        refs, length(refs)),

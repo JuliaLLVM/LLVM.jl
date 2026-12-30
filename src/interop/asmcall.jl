@@ -10,9 +10,13 @@ end
 
 # generate the IR for an inline assembly call. this is a regular function, taking the
 # parameters of `_asmcall` as static arguments, so that it is compiled once
-function emit_asmcall(builder, asm, constraints, side_effects, rettyp, argtyp, params...)
+function emit_asmcall(builder, asm, constraints, side_effects, attributes, rettyp, argtyp,
+                      params...)
     @nospecialize
     asm, constraints, side_effects = valueof(asm), valueof(constraints), valueof(side_effects)
+    attributes = valueof(attributes)
+    attributes isa Tuple{Vararg{Symbol}} ||
+        throw(ArgumentError("@asmcall attributes must be a tuple of symbols"))
     llvm_rettyp = convert(LLVMType, rettyp)
     llvm_argtyp = LLVMType[convert(LLVMType, T) for T in argtyp.parameters]
 
@@ -47,6 +51,15 @@ function emit_asmcall(builder, asm, constraints, side_effects, rettyp, argtyp, p
     inline_asm = InlineAsm(asm_ft, String(asm), String(constraints), side_effects)
 
     val = call!(builder, asm_ft, inline_asm, collect(Value, params))
+    # iterating the tuple would compile code for every number of attributes
+    for i in 1:nfields(attributes)
+        kind = getfield(attributes, i)::Symbol
+        category = LLVM.attribute_kind_category(LLVM.attribute_kind_id(kind))
+        category in (:int, :type, :range) &&
+            throw(ArgumentError("@asmcall does not support attribute $kind, which takes a value"))
+        push!(val.function_attributes, EnumAttribute(kind))
+    end
+
     if rettyp === Nothing
         nothing
     elseif asm_rettyp == llvm_rettyp
@@ -67,19 +80,21 @@ function emit_asmcall(builder, asm, constraints, side_effects, rettyp, argtyp, p
 end
 
 @generated function _asmcall(::Val{asm}, ::Val{constraints}, ::Val{side_effects},
-                             ::Val{rettyp}, ::Val{argtyp}, args...) where
-                            {asm, constraints, side_effects, rettyp, argtyp}
+                             ::Val{attributes}, ::Val{rettyp}, ::Val{argtyp}, args...) where
+                            {asm, constraints, side_effects, attributes, rettyp, argtyp}
     # the declared argument types determine the ABI, not the actual ones
     argexprs = Any[:(args[$i]) for i in 1:length(args)]
     generate_llvmcall(emit_asmcall, rettyp,
-                      Tuple{Val{asm}, Val{constraints}, Val{side_effects}, Type{rettyp},
-                            Type{argtyp}, argtyp.parameters...},
-                      nothing, nothing, nothing, nothing, nothing, argexprs...)
+                      Tuple{Val{asm}, Val{constraints}, Val{side_effects},
+                            Val{attributes}, Type{rettyp}, Type{argtyp},
+                            argtyp.parameters...},
+                      nothing, nothing, nothing, nothing, nothing, nothing, argexprs...)
 end
 
 """
     @asmcall asm::String [constraints::String] [side_effects::Bool=false]
              rettyp=Nothing argtyp=Tuple{} args...
+    @asmcall(asm, ..., args...; attributes=())
 
 Call some inline assembly `asm`, optionally constrained by `constraints` and denoting other
 side effects in `side_effects`, specifying the return type in `rettyp` and types of
@@ -102,29 +117,49 @@ do not contribute to the return).
 @asmcall("...", "=r,=r", Tuple{Int16,Int32})
 @asmcall("...", "=r,=r", Tuple{UInt32,UInt32})
 ```
+
+The function attributes in `attributes`, a constant tuple of symbols, are put on the call.
+Only attributes without a value are supported. For example, GPU instructions that a group of
+threads has to execute together need `convergent`, which prevents LLVM from duplicating or
+moving them into a branch that only some of the threads take, and `nomerge`, which prevents
+it from merging the calls in different branches. `side_effects` does not prevent that:
+
+```julia
+@asmcall("wgmma.wait_group.sync.aligned 0;", "~{memory}", true, Nothing, Tuple{};
+         attributes=(:convergent, :nomerge))
+```
 """
 :(@asmcall)
 
-macro asmcall(asm::String, constraints::String, side_effects::Bool,
-              rettyp::Union{Expr,Symbol,Type}=:(Nothing),
-              argtyp::Union{Expr,Type}=:(Tuple{}), args...)
+macro asmcall(asm::String, args...)
+    esc(asmcall_expr(:(()), asm, args...))
+end
+
+# keyword arguments come first, in a `parameters` expression
+macro asmcall(kwargs::Expr, asm::String, args...)
+    Meta.isexpr(kwargs, :parameters, 1) && Meta.isexpr(kwargs.args[1], :kw, 2) &&
+        kwargs.args[1].args[1] === :attributes ||
+        throw(ArgumentError("@asmcall expects a string literal as first argument, and only supports the keyword argument `attributes`"))
+    esc(asmcall_expr(kwargs.args[1].args[2], asm, args...))
+end
+
+function asmcall_expr(attributes, asm::String, constraints::String, side_effects::Bool,
+                      rettyp::Union{Expr,Symbol,Type}=:(Nothing),
+                      argtyp::Union{Expr,Type}=:(Tuple{}), args...)
     asm_val = Val{Symbol(asm)}()
     constraints_val = Val{Symbol(constraints)}()
-    return esc(:($Interop._asmcall($asm_val, $constraints_val,
-                                   Val{$side_effects}(), Val{$rettyp}(), Val{$argtyp}(),
-                                   $(args...))))
+    return :($Interop._asmcall($asm_val, $constraints_val, Val{$side_effects}(),
+                               Val{$attributes}(), Val{$rettyp}(), Val{$argtyp}(),
+                               $(args...)))
 end
 
 # shorthand: no side_effects
-macro asmcall(asm::String, constraints::String,
-              rettyp::Union{Expr,Symbol,Type}=:(Nothing),
-              argtyp::Union{Expr,Type}=:(Tuple{}), args...)
-    esc(:($Interop.@asmcall $asm $constraints false $rettyp $argtyp $(args...)))
-end
+asmcall_expr(attributes, asm::String, constraints::String,
+             rettyp::Union{Expr,Symbol,Type}=:(Nothing),
+             argtyp::Union{Expr,Type}=:(Tuple{}), args...) =
+    asmcall_expr(attributes, asm, constraints, false, rettyp, argtyp, args...)
 
 # shorthand: no side_effects or constraints
-macro asmcall(asm::String,
-              rettyp::Union{Expr,Symbol,Type}=:(Nothing),
-              argtyp::Union{Expr,Type}=:(Tuple{}), args...)
-    esc(:($Interop.@asmcall $asm "" $rettyp $argtyp $(args...)))
-end
+asmcall_expr(attributes, asm::String, rettyp::Union{Expr,Symbol,Type}=:(Nothing),
+             argtyp::Union{Expr,Type}=:(Tuple{}), args...) =
+    asmcall_expr(attributes, asm, "", rettyp, argtyp, args...)

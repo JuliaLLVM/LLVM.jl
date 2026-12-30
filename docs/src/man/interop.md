@@ -141,6 +141,17 @@ julia> @code_native add(1,2)
 	ret
 ```
 
+LLVM function attributes that do not take a value can be put on the call, using a tuple of
+symbols. For example, some GPU instructions have to be executed by a group of threads
+together, like this one for NVIDIA GPUs. The `convergent` attribute prevents LLVM from
+duplicating or moving it into a branch that only some of the threads take, and `nomerge`
+from merging the calls in different branches:
+
+```julia
+wait_group() = @asmcall("wgmma.wait_group.sync.aligned 0;", "~{memory}", true,
+                        Nothing, Tuple{}; attributes=(:convergent, :nomerge))
+```
+
 
 ## LLVM pointers
 

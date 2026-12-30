@@ -433,9 +433,12 @@ let ir = sprint(io -> code_llvm(io, e7, Tuple{Int32}))
     @test occursin(r"call \{ i32, i32 \} asm", ir)
     @test !occursin(r"call \[2 x i32\] asm", ir)
 # generating the IR doesn't compile code for every assembly string or type
-asm_sig(asm, T) = Tuple{Val{Symbol(asm)}, Val{Symbol("=r,0")}, Val{false}, Val{T}, Val{Tuple{T}}, T}
-compile_time(LLVM.Interop._asmcall, asm_sig("# nop", Int))
-@test compile_time(LLVM.Interop._asmcall, asm_sig("# nop 2", Int32)) == 0
+asm_sig(asm, T, attributes) =
+    Tuple{Val{Symbol(asm)}, Val{Symbol("=r,0")}, Val{false}, Val{attributes}, Val{T},
+          Val{Tuple{T}}, T}
+compile_time(LLVM.Interop._asmcall, asm_sig("# nop", Int, (:convergent,)))
+@test compile_time(LLVM.Interop._asmcall,
+                   asm_sig("# nop 2", Int32, (:nomerge, :nounwind))) == 0
 
 end
 
@@ -450,6 +453,39 @@ end
 # TODO: alternative test snippets for other platforms
 
 end
+
+# attributes on the call
+
+@eval const asm_attributes = (:convergent, :nomerge)
+h1() = @asmcall("nop"; attributes=(:convergent,))
+h2(x) = @asmcall("nop", "=r,0", true, Int, Tuple{Int}, x; attributes=asm_attributes)
+@test h1() === nothing
+@test h2(42) === 42
+
+# the attributes of the only call to `nop` in the IR of a function
+function asm_attributes_of(f, tt)
+    ir = sprint(io -> code_llvm(io, f, tt; raw=true, dump_module=true, optimize=false))
+    opaque_pointers = !supports_typed_ptrs
+    @dispose ctx=Context(; opaque_pointers) mod=parse(LLVM.Module, ir) begin
+        calls = [inst for g in mod.functions for bb in g.blocks for inst in bb.instructions
+                 if inst isa LLVM.CallInst && inst.called_operand isa InlineAsm &&
+                    occursin("nop", string(inst.called_operand))]
+        sort!([attr.kind for attr in only(calls).function_attributes])
+    end
+end
+@test asm_attributes_of(a1, Tuple{}) == []
+@test asm_attributes_of(h1, Tuple{}) == [:convergent]
+@test asm_attributes_of(h2, Tuple{Int}) == [:convergent, :nomerge]
+
+for (attributes, msg) in ((:convergent, "tuple of symbols"),
+                          ((:convergnet,), "Unknown attribute kind"),
+                          ((:alignstack,), "takes a value"))
+    f = @eval () -> @asmcall("nop"; attributes=$(QuoteNode(attributes)))
+    @test_throws ArgumentError f()
+    @test_throws msg f()
+end
+@test_throws "only supports" @macroexpand @asmcall("nop"; attribute=(:convergent,))
+@test_throws "only supports" @macroexpand @asmcall("nop"; attributes=(), attributes=())
 
 # aggregate operands are rejected before code generation
 
@@ -487,9 +523,13 @@ check_asmcall_error(bad_asm_return_element, "return value element 2", "Tuple{Int
         end
 
         foo() = Inner.@asmcall("nop")
+
+        const attributes = (:convergent,)
+        bar() = Inner.@asmcall("nop"; attributes=attributes)
     end
 
     @test mod.foo() === nothing
+    @test mod.bar() === nothing
 end
 
 end

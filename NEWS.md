@@ -1,6 +1,13 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.15
+
+- `@asmcall` can put function attributes on the call to the inline assembly, e.g.,
+  `@asmcall("...", "", true; attributes=(:convergent, :nomerge))` for GPU instructions that
+  a group of threads has to execute together.
+
+
 ## LLVM.jl v10.14
 
 - `LLVM.emit` does not hold up garbage collection on other threads anymore while LLVM

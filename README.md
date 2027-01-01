@@ -10,8 +10,8 @@
 [docs-dev-img]: https://img.shields.io/badge/docs-dev-blue.svg
 [docs-dev-url]: http://JuliaLLVM.github.io/LLVM.jl/dev
 
-[github-img]: https://github.com/JuliaLLVM/LLVM.jl/actions/workflows/ci.yml/badge.svg
-[github-url]: https://github.com/JuliaLLVM/LLVM.jl/actions/workflows/ci.yml
+[github-img]: https://github.com/JuliaLLVM/LLVM.jl/actions/workflows/Test.yml/badge.svg
+[github-url]: https://github.com/JuliaLLVM/LLVM.jl/actions/workflows/Test.yml
 
 [pkgeval-img]: https://juliaci.github.io/NanosoldierReports/pkgeval_badges/L/LLVM.svg
 [pkgeval-url]: https://juliaci.github.io/NanosoldierReports/pkgeval_badges/L/LLVM.html

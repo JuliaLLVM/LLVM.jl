@@ -3184,9 +3184,11 @@ end
         LLVM.compile_unit!(dib, LLVM.API.LLVMDWARFSourceLanguageJulia, file, "LLVM.jl Tests")
     end
     @dispose membuf=convert(MemoryBuffer, mod) begin
+        # on Julia 1.10, changing the logger resets the current library
+        read_bitcode() = LLVM.library!(() -> parse(LLVM.Module, membuf), membuf.library)
         warning = (:warn, r"ignoring debug info with an invalid version")
-        @test_logs warning dispose(parse(LLVM.Module, membuf))
-        @test_throws "cannot log" with_logger(() -> parse(LLVM.Module, membuf), ThrowingLogger())
+        @test_logs warning dispose(read_bitcode())
+        @test_throws "cannot log" with_logger(read_bitcode, ThrowingLogger())
     end
 end
 

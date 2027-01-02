@@ -1,11 +1,3 @@
-using Base.CoreLogging: CoreLogging, AbstractLogger, with_logger
-
-struct ThrowingLogger <: AbstractLogger end
-CoreLogging.min_enabled_level(::ThrowingLogger) = CoreLogging.Warn
-CoreLogging.shouldlog(::ThrowingLogger, args...) = true
-CoreLogging.catch_exceptions(::ThrowingLogger) = false
-CoreLogging.handle_message(::ThrowingLogger, args...; kwargs...) = error("cannot log")
-
 @testset "targetmachine" begin
 
 # the host CPU

@@ -383,6 +383,15 @@ Base.string(mod::Module) = unsafe_message(mod.library, API.LLVMPrintModuleToStri
 
 ## binary bitcode handling
 
+# reading or writing a large module takes long, which should not hold up collections on other
+# threads. only the reader runs callbacks, to report diagnostics.
+@llvmapi function gcsafe_parse_bitcode(lib::Library, ContextRef, MemBuf, OutModule, OutMessage)
+    gcsafe_ccall((:LLVMParseBitcodeInContext, libllvm), API.LLVMBool, (API.LLVMContextRef, API.LLVMMemoryBufferRef, Ptr{API.LLVMModuleRef}, Ptr{Cstring}), ContextRef, MemBuf, OutModule, OutMessage)
+end
+@llvmapi function gcsafe_write_bitcode(lib::Library, M)
+    gcsafe_ccall((:LLVMWriteBitcodeToMemoryBuffer, libllvm), API.LLVMMemoryBufferRef, (API.LLVMModuleRef,), M)
+end
+
 """
     parse(::Type{Module}, membuf::MemoryBuffer; lazy::Bool=false)
 
@@ -403,16 +412,24 @@ function Base.parse(::Type{Module}, membuf::MemoryBuffer; lazy::Bool=false)
     # use the variants that return the parser error, instead of the `2` ones that
     # report it through the context's diagnostic handler: contexts we did not create
     # (e.g., Julia's) may not have one installed, making LLVM print the error and exit.
+    messages = nothing
     if lazy
         ref = consume!(membuf)
         status = API.LLVMGetBitcodeModuleInContext(ctx, ref, out_ref, out_error) |> Bool
         # the module only takes ownership of the buffer on success
         status && API.LLVMDisposeMemoryBuffer(ref)
     else
-        status = API.LLVMParseBitcodeInContext(ctx, membuf, out_ref, out_error) |> Bool
+        status, messages = call_gcsafe(ctx) do gcsafe
+            parse_bitcode = gcsafe ? gcsafe_parse_bitcode : API.LLVMParseBitcodeInContext
+            Bool(parse_bitcode(ctx, membuf, out_ref, out_error))
+        end
     end
-    status && throw(LLVMException(unsafe_message(out_error[])))
-    check_diagnostic(ctx)
+    try
+        status && throw(LLVMException(unsafe_message(out_error[])))
+        check_diagnostic(ctx)
+    finally
+        log_diagnostics(messages)
+    end
 
     track_alloc(Module(out_ref[], ctx.library))
 end
@@ -434,7 +451,7 @@ function Base.parse(::Type{Module}, data::Vector; lazy::Bool=false,
         # the module takes ownership of the buffer
         parse(Module, MemoryBuffer(data, name, false); lazy=true)
     else
-        @dispose membuf = MemoryBuffer(data, name, false) begin
+        GC.@preserve data @dispose membuf = MemoryBuffer(data, name, false) begin
             parse(Module, membuf)
         end
     end
@@ -446,7 +463,7 @@ end
 Convert the given module to a memory buffer containing its bitcode.
 """
 Base.convert(::Type{MemoryBuffer}, mod::Module) =
-    mark_alloc(MemoryBuffer(API.LLVMWriteBitcodeToMemoryBuffer(mod); library=mod.library))
+    mark_alloc(MemoryBuffer(gcsafe_write_bitcode(mod); library=mod.library))
 
 """
     convert(::Type{Vector}, mod::Module)

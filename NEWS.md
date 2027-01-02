@@ -1,6 +1,15 @@
 # LLVM.jl release notes
 
 
+## LLVM.jl v10.16
+
+- Verifying a module, and writing or reading its bitcode, do not hold up garbage collection
+  on other threads anymore. The warnings that LLVM reports while it reads bitcode are logged
+  afterwards, so exceptions thrown by a logger now propagate out of `parse`. Reading bitcode
+  lazily, or in a context with another diagnostic handler than LLVM.jl's, still holds up
+  collections.
+
+
 ## LLVM.jl v10.15
 
 - `@asmcall` can put function attributes on the call to the inline assembly, e.g.,

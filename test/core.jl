@@ -3176,6 +3176,22 @@ end
     end
 end
 
+# warnings of the bitcode reader are logged when it is done, as logging can switch tasks
+@dispose ctx=Context() mod=LLVM.Module("SomeModule") begin
+    # without the debug info version, parsing strips the debug info
+    DIBuilder(mod) do dib
+        file = LLVM.file!(dib, "test.jl", "/tmp")
+        LLVM.compile_unit!(dib, LLVM.API.LLVMDWARFSourceLanguageJulia, file, "LLVM.jl Tests")
+    end
+    @dispose membuf=convert(MemoryBuffer, mod) begin
+        # on Julia 1.10, changing the logger resets the current library
+        read_bitcode() = LLVM.library!(() -> parse(LLVM.Module, membuf), membuf.library)
+        warning = (:warn, r"ignoring debug info with an invalid version")
+        @test_logs warning dispose(read_bitcode())
+        @test_throws "cannot log" with_logger(read_bitcode, ThrowingLogger())
+    end
+end
+
 end
 
 

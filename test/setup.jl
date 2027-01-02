@@ -1,5 +1,12 @@
 using LLVM, LLVM.IR, LLVM.Build, LLVM.Passes, LLVM.Analysis, LLVM.ORC
 using Test
+using Base.CoreLogging: CoreLogging, AbstractLogger, with_logger
+
+struct ThrowingLogger <: AbstractLogger end
+CoreLogging.min_enabled_level(::ThrowingLogger) = CoreLogging.Warn
+CoreLogging.shouldlog(::ThrowingLogger, args...) = true
+CoreLogging.catch_exceptions(::ThrowingLogger) = false
+CoreLogging.handle_message(::ThrowingLogger, args...; kwargs...) = error("cannot log")
 
 # whether the tests use the LLVM library that Julia uses, which functionality that integrates
 # with Julia's code generator requires

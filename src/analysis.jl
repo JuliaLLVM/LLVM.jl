@@ -16,6 +16,11 @@ function verify(x::Union{Module, Function})
     return
 end
 
+# verifying a large module takes long, and runs no callbacks
+@llvmapi function gcsafe_verify_module(lib::Library, M, Action, OutMessage)
+    gcsafe_ccall((:LLVMVerifyModule, libllvm), API.LLVMBool, (API.LLVMModuleRef, API.LLVMVerifierFailureAction, Ptr{Cstring}), M, Action, OutMessage)
+end
+
 """
     verification_error(mod::Module)
     verification_error(f::Function)
@@ -30,7 +35,7 @@ msg === nothing || error("Generated invalid code for \$name:\n\$msg\n\$(string(f
 """
 function verification_error(mod::Module)
     out_error = Ref{Cstring}()
-    status = API.LLVMVerifyModule(mod, API.LLVMReturnStatusAction, out_error) |> Bool
+    status = gcsafe_verify_module(mod, API.LLVMReturnStatusAction, out_error) |> Bool
     msg = unsafe_message(mod.library, out_error[])
     return status ? msg : nothing
 end
